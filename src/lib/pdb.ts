@@ -1,0 +1,276 @@
+/*
+ * pdb.ts — minimal legacy PDB (Protein Data Bank) text parser.
+ *
+ * Reads .pdb / .ent files: polymer ATOM records grouped into chains and
+ * residues, HELIX/SHEET secondary structure, and metadata (title, molecule
+ * name, method, resolution, deposition date). HETATM records are collected
+ * separately so rendering can decide what to show (ligands vs waters).
+ * Only the first MODEL is parsed.
+ *
+ * Field offsets follow the PDB 3.x column specification. Everything is
+ * parsed defensively: malformed numbers become 0 and are ignored downstream.
+ */
+
+export type SsCode = 'H' | 'S' | 'C' | '';
+
+export interface Atom {
+  serial: number;
+  name: string;
+  altLoc: string;
+  resName: string;
+  chain: string;
+  resSeq: number;
+  iCode: string;
+  x: number;
+  y: number;
+  z: number;
+  occupancy: number;
+  bFactor: number;
+  element: string;
+  het: boolean;
+}
+
+export interface Residue {
+  chain: string;
+  num: number;
+  name: string;
+  ss: SsCode;
+  atoms: Atom[];
+  ca: Atom | null;
+}
+
+export interface Chain {
+  id: string;
+  residues: Residue[];
+}
+
+export interface Protein {
+  id: string;
+  title: string;
+  name: string;
+  method: string;
+  resolution: string;
+  depositionDate: string;
+  chains: Chain[];
+  hetAtoms: Atom[];
+}
+
+const fnum = (s: string): number => {
+  const v = parseFloat(s.trim());
+  return Number.isFinite(v) ? v : 0;
+};
+
+const fint = (s: string): number => {
+  const v = parseInt(s.trim(), 10);
+  return Number.isFinite(v) ? v : 0;
+};
+
+/**
+ * Element fallback for files that omit the element column (cols 77-78).
+ * "CA" → C (alpha carbon), "FE" → Fe only when spelled with a lowercase
+ * second letter; a right-justified "FE" with no element column is ambiguous
+ * and resolves to F. Best effort — the element column is near-universal.
+ */
+function elementFromName(name: string): string {
+  const clean = name.replace(/\d+/g, '').trim();
+  if (!clean) return '';
+  const first = clean[0];
+  const second = clean.length > 1 ? clean[1] : '';
+  if (first >= 'a' && first <= 'z') return first.toUpperCase();
+  if (second >= 'a' && second <= 'z') return (first + second).toUpperCase();
+  return first.toUpperCase();
+}
+
+function moleculeName(compndLines: string[]): string {
+  const text = compndLines.join(' ');
+  const m = text.match(/MOLECULE:\s*([^;]+)/i);
+  return m ? m[1].replace(/\s+/g, ' ').trim() : '';
+}
+
+/**
+ * Approximate secondary structure from backbone geometry, used only when the
+ * file has no HELIX/SHEET records (common for NMR). kappa = virtual bond
+ * angle at the Cα of residue i: α-helix ≈ 60°, β-strand ≈ 140°. Classification
+ * is smoothed over a 3-residue window. Clearly approximate — a real DSSP pass
+ * is out of scope. Exported so the mmCIF parser can reuse the same fallback.
+ */
+export function assignSSByGeometry(chains: Chain[]): void {
+  for (const chain of chains) {
+    const res = chain.residues;
+    const n = res.length;
+    if (n < 4) continue;
+    const pts = res.map((r) => (r.ca ? [r.ca.x, r.ca.y, r.ca.z] : null));
+    const ss: SsCode[] = new Array(n).fill('C');
+    for (let i = 1; i < n - 1; i++) {
+      const a = pts[i - 1];
+      const b = pts[i];
+      const c = pts[i + 1];
+      if (!a || !b || !c) continue;
+      const v1 = [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+      const v2 = [c[0] - b[0], c[1] - b[1], c[2] - b[2]];
+      const d1 = Math.hypot(v1[0], v1[1], v1[2]);
+      const d2 = Math.hypot(v2[0], v2[1], v2[2]);
+      if (!d1 || !d2) continue;
+      const cosK = Math.max(-1, Math.min(1, (v1[0] * v2[0] + v1[1] * v2[1] + v1[2] * v2[2]) / (d1 * d2)));
+      const kappa = (Math.acos(cosK) * 180) / Math.PI;
+      ss[i] = kappa < 100 ? 'H' : 'S';
+    }
+    for (let i = 0; i < n; i++) {
+      const win = [ss[Math.max(0, i - 1)], ss[i], ss[Math.min(n - 1, i + 1)]];
+      const h = win.filter((s) => s === 'H').length;
+      const st = win.filter((s) => s === 'S').length;
+      res[i].ss = h === 0 && st === 0 ? 'C' : h >= st ? 'H' : 'S';
+    }
+  }
+}
+
+export function parsePdb(text: string, id?: string): Protein {
+  const lines = text.split(/\r?\n/);
+
+  const protein: Protein = {
+    id: (id ?? '').toUpperCase(),
+    title: '',
+    name: '',
+    method: '',
+    resolution: '',
+    depositionDate: '',
+    chains: [],
+    hetAtoms: [],
+  };
+
+  const titleLines: string[] = [];
+  const compndLines: string[] = [];
+  const ranges: Array<{ chain: string; start: number; end: number; ss: SsCode }> = [];
+
+  const chainMap = new Map<string, Map<string, Residue>>();
+  const chainOrder: string[] = [];
+
+  let model = 1;
+  let atomsSeen = false;
+
+  for (const raw of lines) {
+    const line = raw.length > 80 ? raw.slice(0, 80) : raw;
+    const rec = line.slice(0, 6).trim();
+
+    if (rec === 'MODEL') {
+      model = fint(line.slice(6, 10));
+      continue;
+    }
+    if (model > 1) continue; // first model only
+
+    switch (rec) {
+      case 'HEADER': {
+        protein.depositionDate = line.slice(50, 60).trim();
+        if (!protein.id) protein.id = line.slice(62, 66).trim().toUpperCase();
+        break;
+      }
+      case 'TITLE':
+        titleLines.push(line.slice(10).trim());
+        break;
+      case 'COMPND':
+        compndLines.push(line.slice(10).trim());
+        break;
+      case 'EXPDTA':
+        if (!protein.method) protein.method = line.slice(10).trim();
+        break;
+      case 'REMARK': {
+        // REMARK   2  RESOLUTION.    1.80 ANGSTROM.  (remark number at cols 8-10)
+        if (line.slice(7, 10).trim() === '2') {
+          const m = line.slice(11).match(/(\d+(?:\.\d+)?)\s*ANGSTROM/i);
+          if (m) protein.resolution = `${m[1]} Å`;
+          else if (/RESOLUTION NOT APPLICABLE/i.test(line.slice(11))) protein.resolution = 'n/a';
+        }
+        break;
+      }
+      case 'HELIX': {
+        const chain = line.slice(19, 20).trim() || ' ';
+        ranges.push({ chain, start: fint(line.slice(21, 25)), end: fint(line.slice(33, 37)), ss: 'H' });
+        break;
+      }
+      case 'SHEET': {
+        const chain = line.slice(19, 20).trim() || ' ';
+        ranges.push({ chain, start: fint(line.slice(21, 25)), end: fint(line.slice(33, 37)), ss: 'S' });
+        break;
+      }
+      case 'ATOM':
+      case 'HETATM': {
+        atomsSeen = true;
+        const het = rec === 'HETATM';
+        const chain = line.slice(21, 22).trim() || ' ';
+        const resSeq = fint(line.slice(22, 26));
+        const iCode = line.slice(26, 27).trim();
+        const atom: Atom = {
+          serial: fint(line.slice(6, 11)),
+          name: line.slice(12, 16).trim(),
+          altLoc: line.slice(16, 17).trim(),
+          resName: line.slice(17, 20).trim(),
+          chain,
+          resSeq,
+          iCode,
+          x: fnum(line.slice(30, 38)),
+          y: fnum(line.slice(38, 46)),
+          z: fnum(line.slice(46, 54)),
+          occupancy: fnum(line.slice(54, 60)),
+          bFactor: fnum(line.slice(60, 66)),
+          element: line.slice(76, 78).trim(),
+          het,
+        };
+        if (!atom.element) atom.element = elementFromName(atom.name);
+        if (atom.altLoc && atom.altLoc !== 'A') continue; // first conformer only
+
+        if (het) {
+          protein.hetAtoms.push(atom);
+          continue;
+        }
+
+        let resMap = chainMap.get(chain);
+        if (!resMap) {
+          resMap = new Map();
+          chainMap.set(chain, resMap);
+          chainOrder.push(chain);
+        }
+        const key = `${resSeq}:${iCode}`;
+        let res = resMap.get(key);
+        if (!res) {
+          res = { chain, num: resSeq, name: atom.resName, ss: '', atoms: [], ca: null };
+          resMap.set(key, res);
+        }
+        res.atoms.push(atom);
+        if (atom.name === 'CA' && !res.ca) res.ca = atom;
+        break;
+      }
+    }
+  }
+
+  if (!atomsSeen) {
+    throw new Error('No ATOM records found — this does not look like a PDB file.');
+  }
+
+  protein.title = titleLines.join(' ').replace(/\s+/g, ' ').trim();
+  protein.name = moleculeName(compndLines);
+
+  for (const cid of chainOrder) {
+    const residues = [...chainMap.get(cid)!.values()].sort((a, b) => a.num - b.num);
+    protein.chains.push({ id: cid, residues });
+  }
+
+  if (ranges.length > 0) {
+    for (const chain of protein.chains) {
+      for (const res of chain.residues) {
+        for (const r of ranges) {
+          if (r.chain === chain.id && res.num >= r.start && res.num <= r.end) {
+            res.ss = r.ss;
+            break;
+          }
+        }
+      }
+    }
+  } else {
+    assignSSByGeometry(protein.chains);
+  }
+  for (const chain of protein.chains) {
+    for (const res of chain.residues) if (!res.ss) res.ss = 'C';
+  }
+
+  return protein;
+}

@@ -1,0 +1,105 @@
+/*
+ * InfoPanel — the right pane: the selected / hovered residue card, per-chain
+ * summary, and structure metadata.
+ */
+import { For, Show } from 'solid-js';
+import { state } from '../store';
+import { chainColor } from '../lib/colors';
+import { aminoAcidFor } from '../lib/aminoacids';
+import StructureDiagram from './StructureDiagram';
+
+export default function InfoPanel() {
+  return (
+    <aside
+      style="width:268px;flex:none;border-left:1px solid #291f17;padding:26px 20px;display:flex;flex-direction:column;gap:24px;overflow-y:auto"
+    >
+      {/* Selection */}
+      <section style="display:flex;flex-direction:column;gap:10px">
+        <div class="label">Selection</div>
+        <Show
+          when={state.hover ?? state.selection}
+          fallback={
+            <div style="font-size:12px;line-height:1.6;color:#6d5d4a;text-wrap:pretty">
+              Click a residue to inspect it.
+            </div>
+          }
+        >
+          {(sel) => (
+            <>
+              <div class="card" style="display:flex;flex-direction:column;gap:4px;font-family:'IBM Plex Mono',monospace">
+                <div style="display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-size:12px">
+                  <span style="color:#8b7a65;font-size:10px">Residue</span>
+                  <span style="color:#f2e9dc">{sel().resName} {sel().num}</span>
+                  <span style="color:#8b7a65;font-size:10px">Chain</span>
+                  <span style="color:#f2e9dc">{sel().chain}</span>
+                  <span style="color:#8b7a65;font-size:10px">Structure</span>
+                  <span style="color:#f2e9dc">{sel().ss}</span>
+                  <span style="color:#8b7a65;font-size:10px">B-factor</span>
+                  <span style="color:#f2e9dc">{sel().bFactor}</span>
+                  <span style="color:#8b7a65;font-size:10px">Position</span>
+                  <span style="color:#b6a692">({sel().x}, {sel().y}, {sel().z})</span>
+                </div>
+              </div>
+
+              {/* keyed: the amino-acid lookup must be reactive — a non-keyed Show
+                  only re-runs its child on a truthiness flip, which would freeze
+                  the structure on the first residue while hovering A→B. */}
+              <Show when={aminoAcidFor(sel().resName)} keyed fallback={null}>
+                {(a) => (
+                  <>
+                    <div style="display:flex;align-items:baseline;gap:6px;margin-top:2px">
+                      <span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;text-transform:uppercase;color:#8b7a65">Structure</span>
+                      <span style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:#b6a692">{a.name} ({a.one})</span>
+                    </div>
+                    <div style="border:1px solid #2f241a;border-radius:7px;background:#0f0b08;padding:6px;overflow:hidden">
+                      <StructureDiagram smiles={a.smiles} />
+                    </div>
+                  </>
+                )}
+              </Show>
+
+              <Show when={state.hover && !state.selection}>
+                <div style="font-size:10px;color:#e8a83c;font-family:'IBM Plex Mono',monospace">hover — click to pin</div>
+              </Show>
+            </>
+          )}
+        </Show>
+      </section>
+
+      {/* Chains */}
+      <section style="display:flex;flex-direction:column;gap:10px">
+        <div class="label">Chains</div>
+        <Show when={state.protein}>
+          <div style="display:flex;flex-direction:column;gap:6px">
+            <For each={state.protein!.chains}>
+              {(c, i) => (
+                <div style="display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;font-family:'IBM Plex Mono',monospace;font-size:11px">
+                  <span class="swatch" style={{ background: chainColor(i(), state.protein!.chains.length) }}></span>
+                  <span style="color:#b6a692">{c.id.trim() ? `Chain ${c.id}` : 'Single chain'}</span>
+                  <span style="color:#8b7a65">{c.residues.length} res</span>
+                </div>
+              )}
+            </For>
+          </div>
+        </Show>
+      </section>
+
+      {/* About */}
+      <section style="display:flex;flex-direction:column;gap:10px">
+        <div class="label">About the molecule</div>
+        <div style="display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:11px;font-family:'IBM Plex Mono',monospace">
+          <span style="color:#8b7a65">Molecule</span>
+          <span style="color:#b6a692">{state.name || '—'}</span>
+          <span style="color:#8b7a65">Method</span>
+          <span style="color:#b6a692">{state.method || '—'}</span>
+          <span style="color:#8b7a65">Resolution</span>
+          <span style="color:#b6a692">{state.resolution || '—'}</span>
+          <span style="color:#8b7a65">Deposited</span>
+          <span style="color:#b6a692">{state.depositionDate || '—'}</span>
+          <span style="color:#8b7a65">PDB ID</span>
+          <span style="color:#b6a692">{state.id || '—'}</span>
+        </div>
+      </section>
+    </aside>
+  );
+}

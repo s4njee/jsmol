@@ -1,0 +1,269 @@
+/*
+ * Design tokens + base styles — lifted from the A* design reference
+ * (~/projects/astar/index.html): dark warm-amber palette, Space Grotesk
+ * display, IBM Plex Mono for data. The 3D scene background reads the same
+ * `--dc-bg` custom property so page and canvas share one source of truth.
+ */
+:root {
+  --dc-bg: #0f0b08;
+  --fg: #f2e9dc;
+  --muted: #b6a692;
+  --dim: #8b7a65;
+  --faint: #6d5d4a;
+  --accent: #e8a83c;
+  --accent-hover: #cf8f1f;
+  --accent-ink: #06110f;
+  --panel-border: #291f17;
+  --btn-border: #3b2d21;
+  --card-border: #2f241a;
+  --border-bright: #4d3b2c;
+  --card: #1a1410;
+  --card-alt: #17120c;
+  --btn-dark: #1c1611;
+  --btn-dark-hover: #241c15;
+  --field: #14100b;
+  --status-path: #ffd98e;
+  --status-good: #93b96a;
+  --status-bad: #e0603c;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: var(--dc-bg);
+  color: var(--fg);
+}
+body {
+  font-family: 'Space Grotesk', system-ui, sans-serif;
+  overflow: hidden;
+}
+* {
+  box-sizing: border-box;
+}
+a {
+  color: oklch(0.78 0.13 75);
+}
+a:hover {
+  color: oklch(0.88 0.13 75);
+}
+input[type='range'] {
+  accent-color: var(--accent);
+}
+::-webkit-scrollbar {
+  width: 8px;
+}
+::-webkit-scrollbar-thumb {
+  background: #33271d;
+  border-radius: 4px;
+}
+
+.mono {
+  font-family: 'IBM Plex Mono', monospace;
+}
+
+/* Mono uppercase section label (eyebrow) */
+.label {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+/* Buttons — mirror the A* reference: amber primary / dark / ghost */
+.btn {
+  border-radius: 7px;
+  border: 1px solid var(--btn-border);
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 12px;
+  cursor: pointer;
+  padding: 11px 12px;
+  transition:
+    background-color 0.12s ease,
+    border-color 0.12s ease,
+    color 0.12s ease;
+}
+.btn:active {
+  transform: translateY(1px);
+}
+.btn-primary {
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+.btn-primary:hover {
+  background: var(--accent-hover);
+}
+.btn-dark {
+  background: var(--btn-dark);
+  color: var(--fg);
+  font-weight: 500;
+  letter-spacing: 0.04em;
+}
+.btn-dark:hover {
+  background: var(--btn-dark-hover);
+  border-color: var(--border-bright);
+}
+.btn-ghost {
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+}
+.btn-ghost:hover {
+  color: var(--fg);
+  border-color: var(--border-bright);
+}
+
+/* Selectable option row (representation / color pickers) */
+.option {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  text-align: left;
+  padding: 9px 11px;
+  border-radius: 7px;
+  cursor: pointer;
+  border: 1px solid var(--card-border);
+  background: var(--card);
+  color: var(--muted);
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 12px;
+  transition:
+    border-color 0.12s ease,
+    color 0.12s ease,
+    background-color 0.12s ease;
+}
+.option:hover {
+  color: var(--fg);
+  border-color: var(--border-bright);
+}
+.option.is-selected {
+  background: #241a0e;
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.option .note {
+  font-size: 10px;
+  color: var(--dim);
+  margin-left: auto;
+}
+
+/* Card */
+.card {
+  background: var(--card);
+  border: 1px solid var(--card-border);
+  border-radius: 7px;
+  padding: 9px 10px;
+}
+
+/* Text field */
+.field {
+  background: var(--field);
+  border: 1px solid var(--btn-border);
+  border-radius: 7px;
+  color: var(--fg);
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 12px;
+  padding: 11px 12px;
+  width: 100%;
+  outline: none;
+  transition: border-color 0.12s ease;
+}
+.field:focus {
+  border-color: var(--accent);
+}
+.field::placeholder {
+  color: var(--faint);
+}
+
+/* Overlay stats (top-left) */
+.stat-label {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.stat-value {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 21px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+/* Legend swatch */
+.swatch {
+  width: 11px;
+  height: 11px;
+  border-radius: 2px;
+  flex: none;
+}
+
+/* Axis orientation gizmo (top-right), drawn by the viewer each frame */
+.axes-gizmo {
+  position: absolute;
+  top: 20px;
+  right: 22px;
+  width: 64px;
+  height: 64px;
+  pointer-events: none;
+  opacity: 0.9;
+}
+
+/* Ångström scale bar (bottom-right), updated by the viewer each frame */
+.scale-bar {
+  position: absolute;
+  right: 22px;
+  bottom: 20px;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: #b6a692;
+}
+.scale-bar .line {
+  height: 0;
+  border-top: 1px solid #8b7a65;
+  position: relative;
+}
+.scale-bar .line::before,
+.scale-bar .line::after {
+  content: '';
+  position: absolute;
+  top: -3px;
+  width: 1px;
+  height: 6px;
+  background: #8b7a65;
+}
+.scale-bar .line::before {
+  left: 0;
+}
+.scale-bar .line::after {
+  right: 0;
+}
+
+/* Hover label, positioned by the 3D viewer (projected coordinates) */
+.hover-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -140%);
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--dc-bg) 90%, transparent);
+  border: 1px solid var(--border-bright);
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  color: #ffffff;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.1s ease;
+}

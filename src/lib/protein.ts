@@ -1,0 +1,1015 @@
+/*
+ * protein.ts — the imperative Three.js scene for the protein viewer.
+ *
+ * Owns the renderer, camera, orbit controls, lighting, post-fx composer and
+ * the rAF loop (all mirroring the A* design reference's scene setup), plus
+ * the representation/color rebuild, residue-level ray picking and the
+ * DOM-projected hover label. The Solid store talks to this class through
+ * ViewerCallbacks; the class talks to the store through the same callbacks.
+ */
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { FxComposer } from './postfx.js';
+import { buildCartoon } from './cartoon.js';
+import { computeBonds, buildBondMesh } from './bonds.js';
+import { buildContourMesh } from './density.js';
+import { buildSurface } from './surface.js';
+import type { SurfaceMesh } from './surface.js';
+import type { DensityMap } from './map.js';
+import type { BondPair } from './bonds.js';
+import { elementColor, elementRadius, residueColor, residueBFactor } from './colors.js';
+import type { ColorCtx } from './colors.js';
+import type { Atom, Protein, Residue } from './pdb.js';
+import type { ColorMode, FxRow, HueMode, Representation } from './types.js';
+
+export interface ViewerCallbacks {
+  onPick?: (res: Residue | null) => void;
+  onHover?: (res: Residue | null) => void;
+  onFx?: (rows: FxRow[]) => void;
+  onStatus?: (text: string, color: string) => void;
+  onHue?: (mode: HueMode) => void;
+}
+
+const isWater = (a: Atom): boolean => a.resName === 'HOH' || a.resName === 'WAT' || a.resName === 'DOD';
+
+const SS_NAME: Record<string, string> = { H: 'Helix', S: 'Strand', C: 'Coil' };
+
+export class ProteinViewer {
+  private host: HTMLElement;
+  private cb: ViewerCallbacks;
+
+  private renderer!: THREE.WebGLRenderer;
+  private scene!: THREE.Scene;
+  private camera!: THREE.PerspectiveCamera;
+  private controls!: OrbitControls;
+  private ro?: ResizeObserver;
+  private fx?: FxComposer;
+
+  private group: THREE.Group | null = null;
+  private pickMesh: THREE.InstancedMesh | null = null;
+  private labelEl: HTMLDivElement | null = null;
+  private scaleBar: HTMLDivElement | null = null;
+  private axesCanvas: HTMLCanvasElement | null = null;
+
+  // Surface-white hover highlight: instead of an overlay sphere, the hovered /
+  // selected residue's own rendered surface turns white. Cartoon & backbone
+  // recolor per-vertex (via the cartoon `residueId` attribute); spheres and
+  // ball-stick recolor the atom-mesh instance colors. These hold the live
+  // color buffers plus a pristine copy of the base colors to restore.
+  private colorAttrs: THREE.BufferAttribute[] = [];
+  private baseColors: Float32Array[] = [];
+  private resIdAttrs: THREE.BufferAttribute[] = [];
+  private atomColor: THREE.InstancedBufferAttribute | null = null;
+  private atomBaseColors: Float32Array | null = null;
+  private atomResIds: Int32Array | null = null;
+
+  /** Ball-and-stick bonds depend only on coordinates — computed once per structure. */
+  private cachedBonds: { forProtein: Protein | null; atoms: Atom[]; pairs: BondPair[] } | null = null;
+
+  /**
+   * The surface mesh depends only on coordinates too, and marching it costs
+   * far more than any other representation — so it survives colour-scheme
+   * changes, which only rewrite the vertex colours (backlog 3.4).
+   */
+  private cachedSurface: { forProtein: Protein | null; atoms: Atom[]; mesh: SurfaceMesh } | null = null;
+
+  /** Per-structure B-factor range for the 'bfactor' colour scheme. */
+  private bMin = 0;
+  private bMax = 100;
+
+  /** Electron-density overlays (backlog2 2.1). */
+  private densityMaps: DensityMap[] | null = null;
+  private densityCfg = { show: false, index: 0, levelSigma: 1 };
+  private densityMesh: THREE.Mesh | null = null;
+
+  private protein: Protein | null = null;
+  private representation: Representation = 'backbone';
+  private colorMode: ColorMode = 'ss';
+
+  private residues: Residue[] = [];
+  private hetAtoms: Atom[] = [];
+  private atomToResidue = new Map<Atom, Residue>();
+  private resIndex = new Map<Residue, number>();
+  private chainIndexOf = new Map<string, number>();
+
+  private pickCenter = new Float32Array(0);
+  private pickRadius = new Float32Array(0);
+
+  private dummy = new THREE.Object3D();
+  private raycaster = new THREE.Raycaster();
+  private pointerNdc = new THREE.Vector2(-2, -2);
+  private pointerActive = false;
+  private dragging = false;
+
+  private hoverRes: Residue | null = null;
+  private selRes: Residue | null = null;
+
+  private alive = true;
+  private raf = 0;
+  private last = 0;
+  private hoverFrame = 0;
+
+  constructor(host: HTMLElement, callbacks?: ViewerCallbacks) {
+    this.host = host;
+    this.cb = callbacks ?? {};
+    this.initScene();
+  }
+
+  /* ------------------------------------------------------------ lifecycle */
+
+  load(protein: Protein): void {
+    this.protein = protein;
+    this.residues = [];
+    this.atomToResidue = new Map();
+    this.resIndex = new Map();
+    this.chainIndexOf = new Map();
+    for (const chain of protein.chains) {
+      if (!this.chainIndexOf.has(chain.id)) this.chainIndexOf.set(chain.id, this.chainIndexOf.size);
+      for (const res of chain.residues) {
+        this.resIndex.set(res, this.residues.length);
+        this.residues.push(res);
+        for (const a of res.atoms) this.atomToResidue.set(a, res);
+      }
+    }
+    this.hetAtoms = protein.hetAtoms.filter((a) => !isWater(a));
+    this.cachedBonds = null;
+    this.cachedSurface = null;
+    let bMin = Infinity;
+    let bMax = -Infinity;
+    for (const res of this.residues) {
+      const b = residueBFactor(res);
+      if (b < bMin) bMin = b;
+      if (b > bMax) bMax = b;
+    }
+    this.bMin = Number.isFinite(bMin) ? bMin : 0;
+    this.bMax = Number.isFinite(bMax) ? bMax : 100;
+    this.hoverRes = null;
+    this.selRes = null;
+    // A new structure has no density overlay until its maps are fetched.
+    this.densityMaps = null;
+    this.rebuildDensity();
+    this.buildPickMesh();
+    this.framed = false;
+    this.rebuild();
+    this.fx?.triggerGlitch();
+    this.cb.onFx?.(this.getFxRows());
+  }
+
+  setRepresentation(rep: Representation): void {
+    if (rep === this.representation) return;
+    this.representation = rep;
+    this.rebuild();
+  }
+
+  setColorMode(mode: ColorMode): void {
+    if (mode === this.colorMode) return;
+    this.colorMode = mode;
+    this.rebuild();
+  }
+
+  getFxRows(): FxRow[] {
+    const on = (n: string) => !!(this.fx && this.fx.isEnabled(n));
+    return [
+      { key: '4', name: 'Scanlines', on: on('scanline') || on('barrel') },
+      { key: 'z', name: 'Databend', on: on('databend') },
+      { key: 'x', name: 'X-ray', on: on('xray') },
+      { key: 'c', name: 'Chromatic aberration', on: on('chromatic') },
+      { key: 'v', name: 'Hue cycle', on: on('hueSat') },
+      { key: 'b', name: 'Pixel mosaic', on: on('pixel') },
+      { key: 'n', name: 'Thermal vision', on: on('thermal') },
+    ];
+  }
+
+  /** Start/Stop the hue cycle (Stop saves the current color). */
+  toggleHue(): void {
+    if (!this.fx) return;
+    this.cb.onStatus?.(this.fx.toggleHue(), '#b6a692');
+    this.cb.onFx?.(this.getFxRows());
+    this.cb.onHue?.(this.fx.getHueMode());
+  }
+
+  /**
+   * Select a residue programmatically (sequence strip click): pin the white
+   * surface highlight and push the selection to the info panel, same as a 3D
+   * click.
+   */
+  selectResidue(res: Residue | null): void {
+    this.selRes = res;
+    this.cb.onPick?.(res);
+    this.applySurfaceWhite();
+  }
+
+  /** Apply the fetched density maps + contour settings; rebuilds the overlay. */
+  applyDensity(maps: DensityMap[] | null, cfg: { show: boolean; index: number; levelSigma: number }): void {
+    this.densityMaps = maps;
+    this.densityCfg = { ...this.densityCfg, ...cfg };
+    this.rebuildDensity();
+  }
+
+  private rebuildDensity(): void {
+    if (this.densityMesh) {
+      this.scene.remove(this.densityMesh);
+      (this.densityMesh.geometry as THREE.BufferGeometry).dispose();
+      (this.densityMesh.material as THREE.Material).dispose();
+      this.densityMesh = null;
+    }
+    const maps = this.densityMaps;
+    if (!maps || !maps.length || !this.densityCfg.show) return;
+    const map = maps[this.densityCfg.index] ?? maps[0];
+    const level = this.densityCfg.levelSigma;
+    const mesh =
+      map.name === 'Fo-Fc'
+        ? buildContourMesh(map, level, level >= 0 ? 0x5fd35f : 0xe0603c)
+        : buildContourMesh(map, level, 0x4a9bff);
+    this.scene.add(mesh);
+    this.densityMesh = mesh;
+  }
+
+  /** Reset the hue cycle and any saved color back to normal. */
+  restartHue(): void {
+    if (!this.fx) return;
+    this.cb.onStatus?.(this.fx.restartHue(), '#b6a692');
+    this.cb.onFx?.(this.getFxRows());
+    this.cb.onHue?.(this.fx.getHueMode());
+  }
+
+  dispose(): void {
+    this.alive = false;
+    cancelAnimationFrame(this.raf);
+    window.removeEventListener('keydown', this.keyHandler);
+    this.ro?.disconnect();
+    this.disposeGroup(this.scene);
+    this.renderer.dispose();
+    if (this.renderer.domElement.parentNode === this.host) this.host.removeChild(this.renderer.domElement);
+    if (this.labelEl && this.labelEl.parentNode === this.host) this.host.removeChild(this.labelEl);
+    this.host.innerHTML = '';
+    this.scene.clear();
+  }
+
+  /* ------------------------------------------------------------- scene */
+
+  private initScene(): void {
+    const THREE_ = THREE;
+    const host = this.host;
+
+    const renderer = new THREE_.WebGLRenderer({ antialias: true, alpha: false });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(host.clientWidth || 800, host.clientHeight || 600);
+    renderer.domElement.style.display = 'block';
+    host.appendChild(renderer.domElement);
+
+    const scene = new THREE_.Scene();
+    const bg = this.bgColor();
+    scene.background = new THREE_.Color(bg);
+    scene.fog = new THREE_.FogExp2(bg, 0.004);
+
+    const camera = new THREE_.PerspectiveCamera(45, (host.clientWidth || 800) / (host.clientHeight || 600), 0.1, 1000);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.rotateSpeed = 0.7;
+    controls.addEventListener('start', () => {
+      this.dragging = true;
+    });
+    controls.addEventListener('end', () => {
+      this.dragging = false;
+    });
+
+    scene.add(new THREE_.AmbientLight(0xffffff, 0.6));
+    const key = new THREE_.DirectionalLight(0xffffff, 1.1);
+    key.position.set(6, 10, 8);
+    scene.add(key);
+    const rim = new THREE_.DirectionalLight(0xffb870, 0.45);
+    rim.position.set(-8, -4, -6);
+    scene.add(rim);
+
+    this.renderer = renderer;
+    this.scene = scene;
+    this.camera = camera;
+    this.controls = controls;
+
+    // Hover label. (Hover emphasis recolors the residue's own surface to white
+    // rather than drawing an overlay sphere — see applySurfaceWhite.)
+    const label = document.createElement('div');
+    label.className = 'hover-label';
+    host.appendChild(label);
+    this.labelEl = label;
+
+    // Ångström scale bar (backlog2 5.4), updated each frame. Hidden until a
+    // structure is loaded.
+    const scaleBar = document.createElement('div');
+    scaleBar.className = 'scale-bar';
+    scaleBar.style.opacity = '0';
+    scaleBar.innerHTML = '<div class="line"></div><span>—</span>';
+    host.appendChild(scaleBar);
+    this.scaleBar = scaleBar;
+
+    // Axis orientation gizmo (top-right corner).
+    const axesCanvas = document.createElement('canvas');
+    axesCanvas.className = 'axes-gizmo';
+    host.appendChild(axesCanvas);
+    this.axesCanvas = axesCanvas;
+
+    // Pointer interaction.
+    renderer.domElement.addEventListener('pointermove', this.onPointerMove);
+    renderer.domElement.addEventListener('pointerleave', this.onPointerLeave);
+    renderer.domElement.addEventListener('pointerup', this.onPointerUp);
+    window.addEventListener('keydown', this.keyHandler);
+
+    this.ro = new ResizeObserver(() => {
+      const w = host.clientWidth;
+      const h = host.clientHeight;
+      if (!w || !h) return;
+      renderer.setSize(w, h);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      if (this.fx) this.fx.resize(w, h);
+    });
+    this.ro.observe(host);
+
+    this.fx = new FxComposer(renderer, scene, camera, { bloomEnabled: true });
+
+    this.last = performance.now();
+    this.loop();
+  }
+
+  private bgColor(): string {
+    try {
+      const v = getComputedStyle(document.documentElement).getPropertyValue('--dc-bg').trim();
+      if (v) return v;
+    } catch {
+      /* fall through */
+    }
+    return '#0f0b08';
+  }
+
+  private framed = false;
+
+  private frameCamera(): void {
+    if (!this.protein) return;
+    // Bounds come from the atom coordinates, not the geometry tree:
+    // Box3.setFromObject is not instance-aware for InstancedMesh, so the
+    // spheres/ball-stick representations would collapse it to the unit sphere.
+    const tmp = new THREE.Vector3();
+    const min = new THREE.Vector3(Infinity, Infinity, Infinity);
+    const max = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
+    const acc = (v: THREE.Vector3) => {
+      min.min(v);
+      max.max(v);
+    };
+    for (const res of this.residues) {
+      this.residueCenter(res, tmp);
+      acc(tmp);
+    }
+    for (const a of this.hetAtoms) {
+      tmp.set(a.x, a.y, a.z);
+      acc(tmp);
+    }
+    if (!Number.isFinite(min.x)) return;
+    const center = min.clone().add(max).multiplyScalar(0.5);
+    const size = max.sub(min);
+    const radius = Math.max(size.length() / 2, 1);
+
+    const eye = new THREE.Vector3(1.0, 0.7, 1.3).normalize();
+    this.controls.target.copy(center);
+    this.camera.position.copy(center).addScaledVector(eye, radius * 2.4);
+    this.camera.near = Math.max(radius * 0.02, 0.01);
+    this.camera.far = radius * 30 + 100;
+    this.camera.updateProjectionMatrix();
+
+    if (this.scene.fog) (this.scene.fog as THREE.FogExp2).density = 1 / (radius * 16);
+    this.controls.update();
+  }
+
+  /* -------------------------------------------------- representation */
+
+  private rebuild(): void {
+    const p = this.protein;
+    if (!p) return;
+    if (this.group) {
+      this.scene.remove(this.group);
+      this.disposeGroup(this.group);
+      this.group = null;
+    }
+    const group = new THREE.Group();
+
+    if (this.representation === 'cartoon') {
+      const meshes = buildCartoon(p.chains, {
+        colorOf: (r) => new THREE.Color(this.resColor(r)),
+        residueIdOf: (r) => this.resIndex.get(r) ?? -1,
+      });
+      for (const m of meshes) group.add(m);
+    } else if (this.representation === 'backbone') {
+      const meshes = buildCartoon(p.chains, {
+        colorOf: (r) => new THREE.Color(this.resColor(r)),
+        helixRadius: 0.55,
+        strandRadius: 0.55,
+        coilRadius: 0.55,
+        taperStrands: false,
+        flattenStrands: false,
+        helixCoil: false,
+        residueIdOf: (r) => this.resIndex.get(r) ?? -1,
+      });
+      for (const m of meshes) group.add(m);
+    } else if (this.representation === 'tube') {
+      // A smooth uniform tube (cartoon builder with coils/flattening off).
+      const meshes = buildCartoon(p.chains, {
+        colorOf: (r) => new THREE.Color(this.resColor(r)),
+        helixRadius: 1.1,
+        strandRadius: 1.1,
+        coilRadius: 1.1,
+        taperStrands: false,
+        flattenStrands: false,
+        helixCoil: false,
+        residueIdOf: (r) => this.resIndex.get(r) ?? -1,
+      });
+      for (const m of meshes) group.add(m);
+    } else if (this.representation === 'wireframe') {
+      const meshes = buildCartoon(p.chains, {
+        colorOf: (r) => new THREE.Color(this.resColor(r)),
+        residueIdOf: (r) => this.resIndex.get(r) ?? -1,
+      });
+      // The cartoon's Lambert is shared by all meshes; swap it for an unlit
+      // wireframe material so the ribbon reads as a clean, scheme-coloured cage.
+      if (meshes.length) (meshes[0].material as THREE.Material).dispose();
+      for (const m of meshes) {
+        m.material = new THREE.MeshBasicMaterial({ vertexColors: true, wireframe: true });
+        group.add(m);
+      }
+    } else if (this.representation === 'spheres') {
+      group.add(this.buildAtomSpheres(1));
+    } else if (this.representation === 'surface') {
+      const surf = this.buildSurfaceMesh();
+      if (surf) group.add(surf);
+    } else {
+      // Ball & stick: shrink the atom radii so the bonds between them show.
+      // At full van der Waals radii the spheres swallow the cylinders and
+      // the mode looks identical to Spheres.
+      group.add(this.buildAtomSpheres(0.4));
+      const bonds = this.buildAtomBonds();
+      if (bonds) group.add(bonds);
+    }
+
+    if (this.hetAtoms.length) group.add(this.buildHetOverlay());
+
+    this.scene.add(group);
+    this.group = group;
+    this.collectSurfaceTargets(
+      group,
+      this.representation === 'cartoon' ||
+        this.representation === 'backbone' ||
+        this.representation === 'wireframe' ||
+        this.representation === 'tube' ||
+        this.representation === 'surface',
+    );
+    // A pinned selection should keep its white surface across representation /
+    // color-scheme switches.
+    this.applySurfaceWhite();
+    if (!this.framed) {
+      this.frameCamera();
+      this.framed = true;
+    }
+  }
+
+  private resColor(res: Residue): string {
+    const ctx: ColorCtx = {
+      chainIndex: this.chainIndexOf.get(res.chain) ?? 0,
+      chainCount: this.protein?.chains.length ?? 1,
+      residueIndex: this.resIndex.get(res) ?? 0,
+      residueCount: this.residues.length,
+      bMin: this.bMin,
+      bMax: this.bMax,
+    };
+    return residueColor(this.colorMode, res, ctx);
+  }
+
+  /** Heavy polymer atoms (waters are hetAtoms and already excluded). */
+  private polymerAtoms(): Atom[] {
+    const out: Atom[] = [];
+    for (const res of this.residues) for (const a of res.atoms) if (a.element !== 'H') out.push(a);
+    return out;
+  }
+
+  private buildAtomSpheres(radiusScale = 1): THREE.InstancedMesh {
+    const atoms = this.polymerAtoms();
+    const mesh = this.sphereInstances(
+      atoms,
+      (a) => (this.colorMode === 'element' ? elementColor(a.element) : this.resColor(this.atomToResidue.get(a)!)),
+      radiusScale,
+    );
+    mesh.name = 'atoms';
+    return mesh;
+  }
+
+  private buildAtomBonds(): THREE.InstancedMesh | null {
+    // Bonds depend only on atom coordinates, so compute them once per loaded
+    // structure and reuse across color-mode / representation rebuilds —
+    // ball-and-stick is the expensive path for large proteins.
+    if (!this.cachedBonds || this.cachedBonds.forProtein !== this.protein) {
+      const atoms = this.polymerAtoms();
+      this.cachedBonds = { forProtein: this.protein, atoms, pairs: computeBonds(atoms) };
+    }
+    const { atoms, pairs } = this.cachedBonds;
+    if (!pairs.length) return null;
+    const mesh = buildBondMesh(atoms, pairs, { radius: 0.15, color: 0x6d5d4a });
+    mesh.name = 'bonds';
+    return mesh;
+  }
+
+  /**
+   * Molecular surface (backlog 3.4). The marched geometry is cached per
+   * structure — only the per-vertex colours are recomputed when the colour
+   * scheme changes. Vertices carry a `residueId` so the hover/selection white-
+   * out works exactly as it does for the ribbon representations.
+   */
+  private buildSurfaceMesh(): THREE.Mesh | null {
+    const atoms = [...this.polymerAtoms(), ...this.hetAtoms.filter((a) => a.element !== 'H')];
+    if (!atoms.length) return null;
+
+    if (!this.cachedSurface || this.cachedSurface.forProtein !== this.protein) {
+      const t0 = performance.now();
+      const mesh = buildSurface(
+        atoms.map((a) => ({ x: a.x, y: a.y, z: a.z, radius: elementRadius(a.element) })),
+        { probe: 0.5, sharpness: 1.5 },
+      );
+      if (!mesh) return null;
+      const ms = Math.round(performance.now() - t0);
+      this.cachedSurface = { forProtein: this.protein, atoms, mesh };
+      this.cb.onStatus?.(
+        `Surface — ${mesh.triangles.toLocaleString()} triangles, ${mesh.spacing.toFixed(2)} Å grid, ${ms} ms${
+          mesh.truncated ? ' (truncated)' : ''
+        }`,
+        mesh.truncated ? '#e0603c' : '#b6a692',
+      );
+    }
+
+    const cache = this.cachedSurface;
+    if (!cache) return null;
+    const { mesh, atoms: srcAtoms } = cache;
+    const n = mesh.atomIndex.length;
+    const colors = new Float32Array(n * 3);
+    const resIds = new Float32Array(n);
+
+    // One colour lookup per atom rather than per vertex — there are typically
+    // an order of magnitude more vertices than atoms.
+    const atomRgb = new Float32Array(srcAtoms.length * 3);
+    const atomRes = new Float32Array(srcAtoms.length);
+    const c = new THREE.Color();
+    for (let i = 0; i < srcAtoms.length; i++) {
+      const a = srcAtoms[i];
+      const res = this.atomToResidue.get(a);
+      c.set(res ? this.resColor(res) : elementColor(a.element));
+      atomRgb[i * 3] = c.r;
+      atomRgb[i * 3 + 1] = c.g;
+      atomRgb[i * 3 + 2] = c.b;
+      atomRes[i] = res ? this.resIndex.get(res) ?? -1 : -1;
+    }
+    for (let v = 0; v < n; v++) {
+      const a = mesh.atomIndex[v];
+      if (a < 0) {
+        // Should not happen — surface.ts widens its search first — but a black
+        // speckle would be the most visible possible way to be wrong.
+        colors[v * 3] = 0.6;
+        colors[v * 3 + 1] = 0.55;
+        colors[v * 3 + 2] = 0.48;
+        resIds[v] = -1;
+        continue;
+      }
+      colors[v * 3] = atomRgb[a * 3];
+      colors[v * 3 + 1] = atomRgb[a * 3 + 1];
+      colors[v * 3 + 2] = atomRgb[a * 3 + 2];
+      resIds[v] = atomRes[a];
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(mesh.positions, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(mesh.normals, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geo.setAttribute('residueId', new THREE.BufferAttribute(resIds, 1));
+    geo.computeBoundingSphere();
+
+    const out = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }));
+    out.name = 'surface';
+    return out;
+  }
+
+  private buildHetOverlay(): THREE.Group {
+    const g = new THREE.Group();
+    const atoms = this.hetAtoms;
+    g.add(this.sphereInstances(atoms, (a) => elementColor(a.element)));
+    const pairs = computeBonds(atoms);
+    if (pairs.length) {
+      const bonds = buildBondMesh(atoms, pairs, { radius: 0.13, color: 0x6d5d4a });
+      bonds.name = 'het-bonds';
+      g.add(bonds);
+    }
+    g.name = 'het';
+    return g;
+  }
+
+  private sphereInstances(atoms: Atom[], colorFor: (a: Atom) => string, radiusScale = 1): THREE.InstancedMesh {
+    const geo = new THREE.SphereGeometry(1, 18, 14);
+    const mat = new THREE.MeshLambertMaterial();
+    const mesh = new THREE.InstancedMesh(geo, mat, Math.max(atoms.length, 1));
+    const color = new THREE.Color();
+    for (let i = 0; i < atoms.length; i++) {
+      const a = atoms[i];
+      this.dummy.position.set(a.x, a.y, a.z);
+      this.dummy.scale.setScalar(elementRadius(a.element) * radiusScale);
+      this.dummy.updateMatrix();
+      mesh.setMatrixAt(i, this.dummy.matrix);
+      color.set(colorFor(a));
+      mesh.setColorAt(i, color);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    mesh.count = atoms.length;
+    return mesh;
+  }
+
+  /* ------------------------------------------------------------- picking */
+
+  private buildPickMesh(): void {
+    if (this.pickMesh) {
+      this.scene.remove(this.pickMesh);
+      this.pickMesh.geometry.dispose();
+      (this.pickMesh.material as THREE.Material).dispose();
+      this.pickMesh = null;
+    }
+    const n = this.residues.length;
+    this.pickCenter = new Float32Array(n * 3);
+    this.pickRadius = new Float32Array(n);
+    if (!n) return;
+
+    const geo = new THREE.SphereGeometry(1, 8, 6);
+    const mat = new THREE.MeshBasicMaterial();
+    mat.colorWrite = false;
+    mat.depthWrite = false;
+    mat.depthTest = false;
+    const mesh = new THREE.InstancedMesh(geo, mat, n);
+
+    const c = new THREE.Vector3();
+    for (let i = 0; i < n; i++) {
+      const r = this.residues[i];
+      this.residueCenter(r, c);
+      this.pickCenter[i * 3] = c.x;
+      this.pickCenter[i * 3 + 1] = c.y;
+      this.pickCenter[i * 3 + 2] = c.z;
+      // Size the pick sphere from the residue's actual atom extent (backlog
+      // 2.5): a tryptophan should be as easy to hit as it is big. Centred on
+      // the Cα (where the hover label sits), radius = farthest atom + pad.
+      const radius = this.residuePickRadius(r, c);
+      this.pickRadius[i] = radius;
+      this.dummy.position.copy(c);
+      this.dummy.scale.setScalar(radius);
+      this.dummy.updateMatrix();
+      mesh.setMatrixAt(i, this.dummy.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.frustumCulled = false;
+    this.scene.add(mesh);
+    this.pickMesh = mesh;
+  }
+
+  private residueCenter(res: Residue, out: THREE.Vector3): THREE.Vector3 {
+    if (res.ca) {
+      out.set(res.ca.x, res.ca.y, res.ca.z);
+      return out;
+    }
+    out.set(0, 0, 0);
+    for (const a of res.atoms) out.add(new THREE.Vector3(a.x, a.y, a.z));
+    const m = res.atoms.length || 1;
+    out.multiplyScalar(1 / m);
+    return out;
+  }
+
+  /**
+   * Pick radius for a residue: distance from the given centre to its farthest
+   * atom, plus a small pad, clamped so tiny residues stay hittable and huge
+   * ones don't swallow their neighbours. Glycine's extent from the Cα is ~2.4 Å
+   * (the carboxyl O); tryptophan's is ~4.5–5 Å (the indole tip).
+   */
+  private residuePickRadius(res: Residue, center: THREE.Vector3): number {
+    let extent = 0;
+    for (const a of res.atoms) {
+      const d = Math.hypot(a.x - center.x, a.y - center.y, a.z - center.z);
+      if (d > extent) extent = d;
+    }
+    return Math.max(2.0, Math.min(5.0, extent + 0.5));
+  }
+
+  private pickAt(ndc: THREE.Vector2): number {
+    if (!this.pickMesh || !this.camera) return -1;
+    this.raycaster.setFromCamera(ndc, this.camera);
+    const hits = this.raycaster.intersectObject(this.pickMesh, false);
+    return hits.length ? hits[0].instanceId ?? -1 : -1;
+  }
+
+  private onPointerMove = (e: PointerEvent): void => {
+    const rect = this.host.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    this.pointerNdc.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+    this.pointerActive = true;
+  };
+
+  private onPointerLeave = (): void => {
+    this.pointerActive = false;
+    this.setHover(null);
+  };
+
+  private onPointerUp = (e: PointerEvent): void => {
+    if (this.dragging) return;
+    const rect = this.host.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const ndc = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+    const hit = this.pickAt(ndc);
+    this.selRes = hit >= 0 ? this.residues[hit] : null;
+    this.cb.onPick?.(this.selRes);
+    this.applySurfaceWhite();
+  };
+
+  private setHover(res: Residue | null): void {
+    if (res === this.hoverRes) return;
+    this.hoverRes = res;
+    this.cb.onHover?.(res);
+    this.applySurfaceWhite();
+  }
+
+  /**
+   * Snapshot the color buffers of the freshly-built representation so a hover
+   * can white out one residue and restore it. Cartoon/backbone: per-vertex
+   * `color` + `residueId` attributes on each ribbon mesh. Spheres/ball-stick:
+   * the atom mesh's instanceColor + a per-instance residue index.
+   */
+  private collectSurfaceTargets(group: THREE.Group, isCartoon: boolean): void {
+    this.colorAttrs = [];
+    this.baseColors = [];
+    this.resIdAttrs = [];
+    this.atomColor = null;
+    this.atomBaseColors = null;
+    this.atomResIds = null;
+
+    if (isCartoon) {
+      group.traverse((o) => {
+        const g = (o as THREE.Mesh).geometry as THREE.BufferGeometry | undefined;
+        if (!g) return;
+        const col = g.getAttribute('color') as THREE.BufferAttribute | undefined;
+        const rid = g.getAttribute('residueId') as THREE.BufferAttribute | undefined;
+        if (!col || !rid) return;
+        this.colorAttrs.push(col);
+        this.resIdAttrs.push(rid);
+        this.baseColors.push(Float32Array.from(col.array as ArrayLike<number>));
+      });
+      return;
+    }
+
+    const atomMesh = group.getObjectByName('atoms') as THREE.InstancedMesh | undefined;
+    if (!atomMesh || !atomMesh.instanceColor) return;
+    this.atomColor = atomMesh.instanceColor;
+    this.atomBaseColors = Float32Array.from(atomMesh.instanceColor.array as ArrayLike<number>);
+    const atoms = this.polymerAtoms();
+    this.atomResIds = new Int32Array(atoms.length);
+    for (let i = 0; i < atoms.length; i++) {
+      this.atomResIds[i] = this.resIndex.get(this.atomToResidue.get(atoms[i])!) ?? -1;
+    }
+  }
+
+  /** White out the hovered (or pinned) residue's surface; restore it otherwise. */
+  private applySurfaceWhite(): void {
+    const target = this.hoverRes ?? this.selRes;
+    const idx = target ? this.resIndex.get(target) ?? -1 : -1;
+    const white = idx >= 0;
+
+    if (this.colorAttrs.length) {
+      for (let k = 0; k < this.colorAttrs.length; k++) {
+        const colors = this.colorAttrs[k];
+        const ids = this.resIdAttrs[k];
+        const base = this.baseColors[k];
+        const arr = colors.array as Float32Array;
+        const n = colors.count;
+        for (let i = 0; i < n; i++) {
+          const on = white && (ids.getX(i) | 0) === idx;
+          if (on) {
+            arr[i * 3] = 1;
+            arr[i * 3 + 1] = 1;
+            arr[i * 3 + 2] = 1;
+          } else {
+            arr[i * 3] = base[i * 3];
+            arr[i * 3 + 1] = base[i * 3 + 1];
+            arr[i * 3 + 2] = base[i * 3 + 2];
+          }
+        }
+        colors.needsUpdate = true;
+      }
+    }
+
+    if (this.atomColor && this.atomBaseColors && this.atomResIds) {
+      const arr = this.atomColor.array as Float32Array;
+      const n = this.atomResIds.length;
+      for (let i = 0; i < n; i++) {
+        const on = white && this.atomResIds[i] === idx;
+        if (on) {
+          arr[i * 3] = 1;
+          arr[i * 3 + 1] = 1;
+          arr[i * 3 + 2] = 1;
+        } else {
+          arr[i * 3] = this.atomBaseColors[i * 3];
+          arr[i * 3 + 1] = this.atomBaseColors[i * 3 + 1];
+          arr[i * 3 + 2] = this.atomBaseColors[i * 3 + 2];
+        }
+      }
+      this.atomColor.needsUpdate = true;
+    }
+  }
+
+  private updateHoverLabel(): void {
+    if (!this.labelEl || !this.pickMesh) return;
+    const res = this.hoverRes;
+    if (!res) {
+      this.labelEl.style.opacity = '0';
+      return;
+    }
+    const idx = this.resIndex.get(res) ?? -1;
+    if (idx < 0) return;
+    const v = new THREE.Vector3(this.pickCenter[idx * 3], this.pickCenter[idx * 3 + 1], this.pickCenter[idx * 3 + 2]).project(
+      this.camera,
+    );
+    if (v.z > 1) {
+      this.labelEl.style.opacity = '0';
+      return;
+    }
+    const w = this.host.clientWidth || 800;
+    const h = this.host.clientHeight || 600;
+    this.labelEl.style.opacity = '1';
+    this.labelEl.style.left = `${(v.x * 0.5 + 0.5) * w}px`;
+    this.labelEl.style.top = `${(-v.y * 0.5 + 0.5) * h}px`;
+    const ss = SS_NAME[res.ss] ?? '—';
+    this.labelEl.textContent = `${res.name} ${res.num} · chain ${res.chain.trim() || '?'} · ${ss}`;
+  }
+
+  /**
+   * Screen-space Ångström scale bar (backlog2 5.4). Measures the pixel-per-Å
+   * at the orbit target each frame and picks a readable 1/2/5 × 10ⁿ interval
+   * for a ~90 px bar, so it stays sane as you zoom.
+   */
+  private updateScaleBar(): void {
+    const sb = this.scaleBar;
+    if (!sb) return;
+    if (!this.protein) {
+      sb.style.opacity = '0';
+      return;
+    }
+    const line = sb.firstElementChild as HTMLElement;
+    const label = sb.lastElementChild as HTMLElement;
+    const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0);
+    const t = this.controls.target;
+    const p1 = t.clone().project(this.camera);
+    const p2 = t.clone().addScaledVector(right, 1).project(this.camera);
+    const pxPerAng = Math.abs(p2.x - p1.x) * (this.host.clientWidth / 2);
+    if (!(pxPerAng > 1e-9)) return;
+
+    const raw = 90 / pxPerAng; // Å for a ~90 px bar
+    const exp = Math.floor(Math.log10(raw));
+    const base = raw / 10 ** exp;
+    const mult = base < 1.5 ? 1 : base < 3.5 ? 2 : base < 7.5 ? 5 : 10;
+    const value = mult * 10 ** exp;
+
+    sb.style.opacity = '1';
+    line.style.width = `${(value * pxPerAng).toFixed(0)}px`;
+    label.textContent = `${Number.isInteger(value) ? String(value) : value.toFixed(1)} Å`;
+  }
+
+  /**
+   * Axis orientation gizmo (top-right corner): a 2D overlay that redraws the
+   * world X/Y/Z axis directions from the camera rotation each frame, so you can
+   * always see which way the model is oriented. Axes pointing away from the
+   * viewer are faded. A separate DOM canvas, so the post-fx stack doesn't
+   * affect it.
+   */
+  private drawAxesGizmo(): void {
+    const canvas = this.axesCanvas;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    this.camera.updateMatrixWorld();
+
+    const cssSize = 64;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (canvas.width !== cssSize * dpr || canvas.height !== cssSize * dpr) {
+      canvas.width = cssSize * dpr;
+      canvas.height = cssSize * dpr;
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cssSize, cssSize);
+
+    const cx = cssSize / 2;
+    const cy = cssSize / 2;
+    const len = cssSize * 0.32;
+
+    // World axes expressed in camera space: for a rigid camera transform, the
+    // world axis d appears along row k of the rotation, i.e. elements[k],
+    // elements[k+4], elements[k+8] (column-major). Screen x = camera x,
+    // screen y is inverted (camera +Y is up).
+    const e = this.camera.matrixWorld.elements;
+    const axes: Array<[number, number, number, string, string]> = [
+      [e[0], e[4], e[8], 'X', '#d9654f'],
+      [e[1], e[5], e[9], 'Y', '#93b96a'],
+      [e[2], e[6], e[10], 'Z', '#4a9bff'],
+    ];
+
+    // Origin dot.
+    ctx.beginPath();
+    ctx.arc(cx, cy, 2.2, 0, Math.PI * 2);
+    ctx.fillStyle = '#8b7a65';
+    ctx.fill();
+
+    for (const [ax, ay, az, label, color] of axes) {
+      const mag = Math.hypot(ax, ay);
+      if (mag < 1e-6) continue; // axis points straight at the viewer — a dot
+      const ex = (ax / mag) * len;
+      const ey = (-ay / mag) * len;
+      const away = az < 0; // camera-space +Z is toward the viewer
+      ctx.globalAlpha = away ? 0.4 : 1;
+
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + ex, cy + ey);
+      ctx.stroke();
+
+      // Arrowhead.
+      const angle = Math.atan2(ey, ex);
+      ctx.beginPath();
+      ctx.moveTo(cx + ex, cy + ey);
+      ctx.lineTo(cx + ex - 5 * Math.cos(angle - 0.42), cy + ey - 5 * Math.sin(angle - 0.42));
+      ctx.moveTo(cx + ex, cy + ey);
+      ctx.lineTo(cx + ex - 5 * Math.cos(angle + 0.42), cy + ey - 5 * Math.sin(angle + 0.42));
+      ctx.stroke();
+
+      ctx.fillStyle = color;
+      ctx.font = '10px "IBM Plex Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, cx + ex * 1.32, cy + ey * 1.32);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  /* -------------------------------------------------------------- loop */
+
+  private keyHandler = (e: KeyboardEvent): void => {
+    if (!this.fx || e.repeat) return;
+    const t = e.target as HTMLElement | null;
+    if (t && (t.isContentEditable || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
+    const actions: Record<string, string> = {
+      '4': 'cinematic',
+      z: 'databend',
+      x: 'xrayMode',
+      c: 'chromaticAberration',
+      v: 'hueCycle',
+      b: 'pixelMosaic',
+      n: 'thermalVision',
+    };
+    const action = actions[e.key.toLowerCase()];
+    if (!action) return;
+    e.preventDefault();
+    this.cb.onStatus?.(this.fx.applyAction(action), '#b6a692');
+    this.cb.onFx?.(this.getFxRows());
+    this.cb.onHue?.(this.fx.getHueMode());
+  };
+
+  private loop = (): void => {
+    if (!this.alive) return;
+    this.raf = requestAnimationFrame(this.loop);
+    const now = performance.now();
+    const dt = Math.min((now - this.last) / 1000, 0.25);
+    this.last = now;
+
+    this.controls.update();
+
+    // Throttled hover raycast (~every 4th frame) so orbiting stays smooth.
+    this.hoverFrame = (this.hoverFrame + 1) % 4;
+    if (this.hoverFrame === 0 && this.pointerActive && !this.dragging) {
+      const hit = this.pickAt(this.pointerNdc);
+      this.setHover(hit >= 0 ? this.residues[hit] : null);
+    }
+
+    if (this.fx) this.fx.render(dt);
+    else this.renderer.render(this.scene, this.camera);
+    this.updateHoverLabel();
+    this.updateScaleBar();
+    this.drawAxesGizmo();
+  };
+
+  /* ------------------------------------------------------------ helpers */
+
+  private disposeGroup(root: THREE.Object3D): void {
+    root.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (mesh.geometry) mesh.geometry.dispose();
+      const m = mesh.material as THREE.Material | THREE.Material[] | undefined;
+      if (m) (Array.isArray(m) ? m : [m]).forEach((mm) => mm.dispose());
+    });
+  }
+}
