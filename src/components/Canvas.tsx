@@ -9,7 +9,7 @@ import { For, Show } from 'solid-js';
 import { ProteinViewer } from '../lib/protein';
 import SequenceStrip from './SequenceStrip';
 import { findResidue } from '../lib/url';
-import { state, setSelection, setHover, setFxRows, setStatus, setHueMode, loadFile } from '../store';
+import { state, setSelection, setHover, setFxRows, setStatus, setHueMode, setSolvationReadout, loadFile } from '../store';
 
 export default function Canvas() {
   let viewer: ProteinViewer | null = null;
@@ -29,6 +29,7 @@ export default function Canvas() {
       onFx: setFxRows,
       onStatus: setStatus,
       onHue: setHueMode,
+      onSolvation: setSolvationReadout,
     });
     setFxRows(viewer.getFxRows());
   };
@@ -66,6 +67,18 @@ export default function Canvas() {
       show: state.densityShow,
       index: state.densityIndex,
       levelSigma: state.densityLevel,
+    });
+  });
+
+  // Solvation: simulation + crystallographic-water overlay → viewer.
+  createEffect(() => {
+    if (!viewer) return;
+    viewer.applySolvation({
+      showSim: state.solvationShow,
+      count: state.solvationCount,
+      temp: state.solvationTemp,
+      showWaters: state.showWaters,
+      waterScale: state.waterScale,
     });
   });
 

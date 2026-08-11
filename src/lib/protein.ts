@@ -20,7 +20,16 @@ import type { BondPair } from './bonds.js';
 import { elementColor, elementRadius, residueColor, residueBFactor } from './colors.js';
 import type { ColorCtx } from './colors.js';
 import type { Atom, Protein, Residue } from './pdb.js';
-import type { ColorMode, FxRow, HueMode, Representation } from './types.js';
+import type { ColorMode, FxRow, HueMode, Representation, SolvationReadout } from './types.js';
+import { SolvationSim } from './solvation/sim.js';
+
+export interface SolvationViewConfig {
+  showSim: boolean;
+  count: number;
+  temp: number;
+  showWaters: boolean;
+  waterScale: number;
+}
 
 export interface ViewerCallbacks {
   onPick?: (res: Residue | null) => void;
@@ -28,6 +37,7 @@ export interface ViewerCallbacks {
   onFx?: (rows: FxRow[]) => void;
   onStatus?: (text: string, color: string) => void;
   onHue?: (mode: HueMode) => void;
+  onSolvation?: (readout: SolvationReadout | null) => void;
 }
 
 const isWater = (a: Atom): boolean => a.resName === 'HOH' || a.resName === 'WAT' || a.resName === 'DOD';
@@ -88,7 +98,14 @@ export class ProteinViewer {
 
   private residues: Residue[] = [];
   private hetAtoms: Atom[] = [];
+  /** Crystallographic waters (HOH/WAT/DOD), for the static water overlay. */
+  private waterAtoms: Atom[] = [];
   private atomToResidue = new Map<Atom, Residue>();
+
+  /** Explicit-water simulation (physics worker + forcefield). */
+  private solvation?: SolvationSim;
+  private solCfg: SolvationViewConfig = { showSim: false, count: 1200, temp: 300, showWaters: false, waterScale: 1 };
+  private staticWaterGroup: THREE.Group | null = null;
   private resIndex = new Map<Residue, number>();
   private chainIndexOf = new Map<string, number>();
 
@@ -132,6 +149,7 @@ export class ProteinViewer {
       }
     }
     this.hetAtoms = protein.hetAtoms.filter((a) => !isWater(a));
+    this.waterAtoms = protein.hetAtoms.filter(isWater);
     this.cachedBonds = null;
     this.cachedSurface = null;
     let bMin = Infinity;
@@ -151,8 +169,64 @@ export class ProteinViewer {
     this.buildPickMesh();
     this.framed = false;
     this.rebuild();
+    this.rebuildStaticWaters();
+    this.ensureSolvation();
+    this.solvation?.setProtein(protein);
     this.fx?.triggerGlitch();
     this.cb.onFx?.(this.getFxRows());
+  }
+
+  /**
+   * Solvation overlay + simulation config. The static crystallographic-water
+   * overlay rebuilds immediately; the sim keeps its own enabled/count/temp
+   * state and only rebuilds when its inputs actually change.
+   */
+  applySolvation(cfg: SolvationViewConfig): void {
+    this.solCfg = { ...this.solCfg, ...cfg };
+    this.rebuildStaticWaters();
+    const sim = this.solvation;
+    if (!sim) return;
+    sim.setCount(cfg.count);
+    sim.setTemp(cfg.temp);
+    sim.setEnabled(cfg.showSim);
+  }
+
+  private ensureSolvation(): void {
+    if (this.solvation) return;
+    this.solvation = new SolvationSim(this.scene, {
+      onReadout: (r) => this.cb.onSolvation?.(r),
+      // Reframe once the box is known so the whole solvent is in view.
+      onBuilt: () => {
+        this.framed = false;
+        this.frameCamera();
+      },
+      onError: (message) => this.cb.onStatus?.(`Solvation — ${message}`, '#e0603c'),
+    });
+  }
+
+  /** Crystallographic waters as a translucent instanced cloud (scene-level, so
+   *  it survives representation / color-scheme rebuilds like the density map). */
+  private rebuildStaticWaters(): void {
+    if (this.staticWaterGroup) {
+      this.scene.remove(this.staticWaterGroup);
+      this.disposeGroup(this.staticWaterGroup);
+      this.staticWaterGroup = null;
+    }
+    const atoms = this.waterAtoms;
+    if (!this.solCfg.showWaters || !atoms.length) return;
+
+    const group = new THREE.Group();
+    const mesh = this.sphereInstances(atoms, () => '#76ecff', this.solCfg.waterScale);
+    mesh.name = 'waters';
+    const mat = mesh.material as THREE.MeshLambertMaterial;
+    mat.transparent = true;
+    mat.opacity = 0.5;
+    mat.depthWrite = false;
+    mat.emissive = new THREE.Color(0x76ecff);
+    mat.emissiveIntensity = 0.35;
+    group.add(mesh);
+    this.scene.add(group);
+    this.staticWaterGroup = group;
   }
 
   setRepresentation(rep: Representation): void {
@@ -238,6 +312,8 @@ export class ProteinViewer {
     cancelAnimationFrame(this.raf);
     window.removeEventListener('keydown', this.keyHandler);
     this.ro?.disconnect();
+    this.solvation?.dispose();
+    this.solvation = undefined;
     this.disposeGroup(this.scene);
     this.renderer.dispose();
     if (this.renderer.domElement.parentNode === this.host) this.host.removeChild(this.renderer.domElement);
@@ -364,6 +440,23 @@ export class ProteinViewer {
     for (const a of this.hetAtoms) {
       tmp.set(a.x, a.y, a.z);
       acc(tmp);
+    }
+    // When the simulation is running, frame the whole solvent box too.
+    const simBounds = this.solvation?.bounds;
+    if (simBounds) {
+      for (const corner of [
+        [simBounds.min[0], simBounds.min[1], simBounds.min[2]],
+        [simBounds.max[0], simBounds.min[1], simBounds.min[2]],
+        [simBounds.min[0], simBounds.max[1], simBounds.min[2]],
+        [simBounds.min[0], simBounds.min[1], simBounds.max[2]],
+        [simBounds.max[0], simBounds.max[1], simBounds.min[2]],
+        [simBounds.max[0], simBounds.min[1], simBounds.max[2]],
+        [simBounds.min[0], simBounds.max[1], simBounds.max[2]],
+        [simBounds.max[0], simBounds.max[1], simBounds.max[2]],
+      ]) {
+        tmp.set(corner[0], corner[1], corner[2]);
+        acc(tmp);
+      }
     }
     if (!Number.isFinite(min.x)) return;
     const center = min.clone().add(max).multiplyScalar(0.5);
@@ -987,6 +1080,10 @@ export class ProteinViewer {
     this.last = now;
 
     this.controls.update();
+
+    // Advance the water simulation's rendering (instance matrices from the
+    // latest worker snapshot).
+    this.solvation?.frame();
 
     // Throttled hover raycast (~every 4th frame) so orbiting stays smooth.
     this.hoverFrame = (this.hoverFrame + 1) % 4;

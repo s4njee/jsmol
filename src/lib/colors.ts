@@ -8,6 +8,7 @@
  */
 import type { ColorMode, LegendRow } from './types';
 import type { Protein, Residue, SsCode } from './pdb';
+import { KD } from './solvation/solute.js';
 
 export const SS_COLORS: Record<'H' | 'S' | 'C', string> = {
   H: '#ff0000', // helix — primary red
@@ -145,6 +146,40 @@ export function residueTypeColor(type: ResidueClass): string {
   return RESIDUE_CLASS_COLORS[type];
 }
 
+/* ------------------------------------------------ solvation colour modes */
+
+const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
+
+/** HSL → `#rrggbb`. h ∈ [0,1], s/l ∈ [0,1]. */
+function hslToHex(h: number, s: number, l: number): string {
+  const f = (n: number) => {
+    const k = (n + h * 12) % 12;
+    const a = s * Math.min(l, 1 - l);
+    return l - a * Math.max(-1, Math.min(k - 3, Math.min(9 - k, 1)));
+  };
+  const to = (x: number) => Math.round(x * 255).toString(16).padStart(2, '0');
+  return `#${to(f(0))}${to(f(8))}${to(f(4))}`;
+}
+
+/** Kyte–Doolittle hydropathy of a residue (−4.5…4.5). */
+export function residueHydropathy(res: Residue): number {
+  return KD[res.name.trim().toUpperCase()] ?? 0;
+}
+
+/** Hydrophobic amber → hydrophilic blue (ported from the physics project). */
+export function hydropathyColor(kd: number): string {
+  const t = Math.max(0, Math.min(1, (kd + 4.5) / 9)); // 0 hydrophilic → 1 hydrophobic
+  return hslToHex(lerp(0.58, 0.09, t), 0.62, lerp(0.56, 0.6, t));
+}
+
+/** Net sidechain charge at pH 7: acidic − red, basic + blue, neutral grey. */
+export function chargeColor(res: Residue): string {
+  const r = res.name.trim().toUpperCase();
+  if (ACIDIC.has(r)) return '#d9654f';
+  if (BASIC.has(r)) return '#7a9bd4';
+  return '#b6a692';
+}
+
 /** A residue's representative B-factor: the Cα's, or the mean of its atoms. */
 export function residueBFactor(res: Residue): number {
   if (res.ca) return res.ca.bFactor;
@@ -167,6 +202,10 @@ export function residueColor(mode: ColorMode, res: Residue, ctx: ColorCtx): stri
       return bfactorColor(residueBFactor(res), ctx.bMin ?? 0, ctx.bMax ?? 100);
     case 'hydrophobicity':
       return residueTypeColor(residueType(res.name));
+    case 'charge':
+      return chargeColor(res);
+    case 'hydropathy':
+      return hydropathyColor(residueHydropathy(res));
     default:
       return ssColor(res.ss);
   }
@@ -204,6 +243,17 @@ export function legendFor(mode: ColorMode, protein: Protein | null): LegendRow[]
       { color: RESIDUE_CLASS_COLORS.acidic, label: 'Acidic' },
       { color: RESIDUE_CLASS_COLORS.basic, label: 'Basic' },
       { color: RESIDUE_CLASS_COLORS.special, label: 'Special (G · P · C)' },
+    );
+  } else if (mode === 'charge') {
+    rows.push(
+      { color: '#d9654f', label: 'Acidic (−)' },
+      { color: '#7a9bd4', label: 'Basic (+)' },
+      { color: '#b6a692', label: 'Neutral' },
+    );
+  } else if (mode === 'hydropathy') {
+    rows.push(
+      { color: hydropathyColor(4.5), label: 'Hydrophobic' },
+      { color: hydropathyColor(-4.5), label: 'Hydrophilic' },
     );
   } else {
     const seen: string[] = [];

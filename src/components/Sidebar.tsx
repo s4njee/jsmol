@@ -16,6 +16,11 @@ import {
   setDensityShow,
   setDensityIndex,
   setDensityLevel,
+  setSolvationShow,
+  setSolvationCount,
+  setSolvationTemp,
+  setShowWaters,
+  setWaterScale,
 } from '../store';
 
 const REPS = [
@@ -34,6 +39,8 @@ const COLOR_MODES = [
   { id: 'rainbow', name: 'Rainbow N→C', note: 'along the sequence' },
   { id: 'bfactor', name: 'B-factor', note: 'blue → red' },
   { id: 'hydrophobicity', name: 'Hydrophobicity', note: 'residue type' },
+  { id: 'charge', name: 'Charge', note: 'acidic · basic' },
+  { id: 'hydropathy', name: 'Hydropathy', note: 'Kyte–Doolittle' },
   { id: 'element', name: 'Element', note: 'ball & stick only' },
 ] as const;
 
@@ -245,6 +252,74 @@ export default function Sidebar() {
         </Show>
         <Show when={!state.densityMaps && !state.densityLoading && state.densityError}>
           <div style="font-size:10.5px;line-height:1.5;color:#6d5d4a">{state.densityError}</div>
+        </Show>
+      </section>
+
+      {/* Solvation (ported from the physics project): explicit-water simulation
+          + crystallographic water overlay. */}
+      <section style="display:flex;flex-direction:column;gap:10px">
+        <div class="label">Solvation</div>
+        <button
+          class="btn btn-dark"
+          style="width:100%"
+          onClick={() => setSolvationShow(!state.solvationShow)}
+        >
+          {state.solvationShow ? 'Stop solvent' : 'Simulate solvent'}
+        </button>
+        <Show when={state.solvationShow}>
+          <div style="display:flex;justify-content:space-between;font-family:'IBM Plex Mono',monospace;font-size:11px;color:#8b7a65">
+            <span>Waters</span>
+            <span style="color:#b6a692">{state.solvationCount}</span>
+          </div>
+          <input
+            type="range"
+            min="400"
+            max="2400"
+            step="200"
+            value={state.solvationCount}
+            onChange={(e) => setSolvationCount(+e.currentTarget.value)}
+            style="width:100%"
+          />
+          <div style="display:flex;justify-content:space-between;font-family:'IBM Plex Mono',monospace;font-size:11px;color:#8b7a65">
+            <span>Temperature</span>
+            <span style="color:#b6a692">{state.solvationTemp} K</span>
+          </div>
+          <input
+            type="range"
+            min="20"
+            max="1200"
+            step="20"
+            value={state.solvationTemp}
+            onChange={(e) => setSolvationTemp(+e.currentTarget.value)}
+            style="width:100%"
+          />
+          <Show when={state.solvationReadout}>
+            <div style="font-family:'IBM Plex Mono',monospace;font-size:11px;line-height:1.7;color:#8b7a65">
+              first shell <b style="color:#76ecff">{state.solvationReadout!.firstShell}</b>
+              {' · '}bulk <b>{state.solvationReadout!.bulk}</b>
+              <br />
+              {state.solvationReadout!.temp.toFixed(0)} K · {state.solvationReadout!.rmsV.toFixed(1)} Å/s
+            </div>
+          </Show>
+        </Show>
+        <div class="label" style="margin-top:2px">Crystallographic waters</div>
+        <button class="btn btn-dark" style="width:100%" onClick={() => setShowWaters(!state.showWaters)}>
+          {state.showWaters ? 'Hide waters' : 'Show waters'}
+        </button>
+        <Show when={state.showWaters}>
+          <div style="display:flex;justify-content:space-between;font-family:'IBM Plex Mono',monospace;font-size:11px;color:#8b7a65">
+            <span>Size</span>
+            <span style="color:#b6a692">{state.waterScale.toFixed(2)}×</span>
+          </div>
+          <input
+            type="range"
+            min="0.5"
+            max="1.5"
+            step="0.05"
+            value={state.waterScale}
+            onChange={(e) => setWaterScale(+e.currentTarget.value)}
+            style="width:100%"
+          />
         </Show>
       </section>
 

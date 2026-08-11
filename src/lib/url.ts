@@ -22,7 +22,7 @@ const REPRESENTATIONS: readonly Representation[] = [
   'surface',
 ];
 
-const COLOR_MODES: readonly ColorMode[] = ['ss', 'chain', 'rainbow', 'element', 'bfactor', 'hydrophobicity'];
+const COLOR_MODES: readonly ColorMode[] = ['ss', 'chain', 'rainbow', 'element', 'bfactor', 'hydrophobicity', 'charge', 'hydropathy'];
 
 const REP_VALUES = new Set<Representation>(REPRESENTATIONS);
 const COLOR_VALUES = new Set<ColorMode>(COLOR_MODES);

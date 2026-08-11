@@ -5,7 +5,7 @@
  * All mutations flow through setState; components read `state` reactively.
  */
 import { createStore } from 'solid-js/store';
-import type { ColorMode, FxRow, HueMode, LegendRow, Representation, SelectionInfo, StatRow } from './lib/types';
+import type { ColorMode, FxRow, HueMode, LegendRow, Representation, SelectionInfo, SolvationReadout, StatRow } from './lib/types';
 import type { Protein, Residue } from './lib/pdb';
 import { legendFor, residueBFactor } from './lib/colors';
 import { fetchStructure, searchRcsb } from './lib/rcsb';
@@ -55,6 +55,15 @@ interface AppState {
   densityLevel: number;
   densityLoading: boolean;
   densityError: string | null;
+  /** Explicit-water simulation (ported from the physics project). */
+  solvationShow: boolean;
+  solvationCount: number;
+  solvationTemp: number;
+  /** Crystallographic water (HOH/WAT) overlay. */
+  showWaters: boolean;
+  waterScale: number;
+  /** Live sim readout, refreshed at the field-report cadence. */
+  solvationReadout: SolvationReadout | null;
 }
 
 export const [state, setState] = createStore<AppState>({
@@ -92,6 +101,12 @@ export const [state, setState] = createStore<AppState>({
   densityLevel: 1.0,
   densityLoading: false,
   densityError: null,
+  solvationShow: false,
+  solvationCount: 1200,
+  solvationTemp: 300,
+  showWaters: false,
+  waterScale: 1.0,
+  solvationReadout: null,
 });
 
 /* ------------------------------------------------ URL state (backlog 5.1) */
@@ -175,6 +190,7 @@ function applyProtein(p: Protein): void {
     atomsN,
     selection: null,
     hover: null,
+    solvationReadout: null,
     legend: legendFor(state.colorMode, p),
     stats: [
       { label: 'Chains', value: p.chains.length, color: '#f2e9dc' },
@@ -313,6 +329,33 @@ export function setDensityIndex(index: number): void {
 
 export function setDensityLevel(level: number): void {
   setState({ densityLevel: level });
+}
+
+/* ------------------------------------------------ solvation */
+
+export function setSolvationShow(show: boolean): void {
+  setState({ solvationShow: show });
+}
+
+export function setSolvationCount(count: number): void {
+  setState({ solvationCount: count });
+}
+
+export function setSolvationTemp(temp: number): void {
+  setState({ solvationTemp: temp });
+}
+
+export function setShowWaters(show: boolean): void {
+  setState({ showWaters: show });
+}
+
+export function setWaterScale(scale: number): void {
+  setState({ waterScale: scale });
+}
+
+/** Live sim readout from the viewer, at the field-report cadence. */
+export function setSolvationReadout(r: SolvationReadout | null): void {
+  setState({ solvationReadout: r });
 }
 
 export async function searchRcsbByName(query: string): Promise<void> {
