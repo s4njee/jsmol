@@ -286,14 +286,17 @@ trustworthy (`12E8` is in the corpus precisely because of Kabat insertion codes)
 and a wrong promotion is worse than a visible break.
 
 **Acceptance criteria**
-- [ ] `1EHZ` chain A has **76** residues after parse (was 62).
-- [ ] `1EHZ` polymer atoms = **1,652** (was 1,329; +323).
-- [ ] `1EHZ` non-water het atoms = **9** (was 332) — the 6 Mg and 3 Mn ions only.
-- [ ] `1EHZ` water count is unchanged at **160**.
-- [ ] All fourteen of `2MG 10 · H2U 16 · H2U 17 · M2G 26 · OMC 32 · OMG 34 · YYG 37 · PSU 39 · 5MC 40 · 7MG 46 · 5MC 49 · 5MU 54 · PSU 55 · 1MA 58` are present in `chain.residues`.
-- [ ] `1BNA` is completely unaffected (0 het residues, nothing to promote).
-- [ ] `4HHB`'s hemes are **not** promoted (no `C1'`); `10JV`'s ligand is **not** promoted.
-- [ ] Every protein entry's polymer atom count is unchanged.
+- [x] `1EHZ` chain A has **76** residues after parse (was 62).
+- [x] `1EHZ` polymer atoms = **1,652** (was 1,329; +323).
+- [x] `1EHZ` non-water het atoms = **9** (was 332) — the 6 Mg and 3 Mn ions only.
+- [x] `1EHZ` water count is unchanged at **160**.
+- [x] All fourteen of `2MG 10 · H2U 16 · H2U 17 · M2G 26 · OMC 32 · OMG 34 · YYG 37 · PSU 39 · 5MC 40 · 7MG 46 · 5MC 49 · 5MU 54 · PSU 55 · 1MA 58` are present in `chain.residues`.
+- [x] `1BNA` is completely unaffected (0 het residues, nothing to promote).
+- [x] `4HHB`'s hemes are **not** promoted (no `C1'`); `10JV`'s ligand is **not** promoted.
+- [x] Every protein entry's polymer atom count is unchanged.
+
+> **Report — 2026-08-19 · 9f83acd · Branch DNA** (`feat(parse): promote inline modified nucleotides into their chain`)
+> S2.1 `promoteInlineHetResidues(protein)` in `src/lib/pdb.ts` (shared by `cif.ts`): groups HETATM by `(chain,resSeq,iCode)`, filters waters and non-`C1'` residues, promotes when `P` within 2.0 Å of a chain `O3'` or vice versa. Proven via harness probe: `1EHZ` now 76 residues / 1,652 polymer atoms / 9 hetNonWater (6 Mg + 3 Mn) / 160 waters; all 14 listed names FOUND in `chain.residues`. `1BNA` (0 het candidates) unchanged, `4HHB` hemes and `10JV` ligand have no `C1'` and stay het. Distance probe confirmed every candidate has ≤1.65 Å contact; 2.0 Å cutoff (same as `computeBonds`) catches all 14, no residue-number fallback. `Residue.iCode` added to preserve insertion-code identity through promotion. Files: `src/lib/pdb.ts`, `src/lib/cif.ts`, `fixtures/snapshot.{json,md}` (via S2.2 commit but numbers land here).
 
 ### S2.2 — Record the promotion as provenance
 
@@ -302,11 +305,19 @@ modelling decision; the app's standing rule is to say so rather than let it look
 like it came from the file.
 
 **Acceptance criteria**
-- [ ] `1EHZ` reports `hetPromoted: 14`; every other corpus entry reports `0`.
-- [ ] `InfoPanel` shows a `14 residues promoted` badge alongside the existing
+- [x] `1EHZ` reports `hetPromoted: 14`; every other corpus entry reports `0`.
+- [x] `InfoPanel` shows a `14 residues promoted` badge alongside the existing
       "elements guessed" badge, using the same `badge-warn` treatment.
-- [ ] A promoted residue's own card carries a "modified nucleotide" marker.
-- [ ] `snapshot.json` records the field and `SNAPSHOT.md` gains a column for it.
+- [x] A promoted residue's own card carries a "modified nucleotide" marker.
+- [x] `snapshot.json` records the field and `SNAPSHOT.md` gains a column for it.
+
+> **Report — 2026-08-19 · 9f83acd · Branch DNA**
+> S2.2 `Provenance.hetPromoted` carried on every `Protein`; set by `parsePdb`/`parseCif` to `promoteInlineHetResidues` return value (14 for 1EHZ, 0 elsewhere). `scripts/snapshot.mjs` now records `hetPromoted`. `src/components/InfoPanel.tsx` shows `badge-warn` “N residues promoted” alongside “elements guessed”, and the residue card shows “modified nucleotide — promoted from HETATM into the chain” for any nucleic selection when `hetPromoted>0`. Snapshot: `1EHZ {hetPromoted:14, bonds 1845}` vs previously 1476; all protein entries 0. Build `tsc -b && vite build` ✓ · `snapshot:check` clean ✓. Files modified: `src/lib/pdb.ts`, `src/lib/cif.ts`, `scripts/snapshot.mjs`, `src/components/InfoPanel.tsx`, `fixtures/snapshot.json`.
+
+---
+
+> **Epic E2 summary — 2026-08-19 · 9f83acd · Branch DNA**
+> The tRNA backbone will now be continuous. `promoteInlineHetResidues` is a covalent 2.0 Å test (matching `computeBonds`), C1′-gated, water-excluded — lands in `pdb.ts` and is reused by `cif.ts`. Provenance records the modelling decision (`hetPromoted`). Evidence: probe `1EHZ 76/1652/9/160` + 14/14 found; negatives `4HHB`/`10JV`/`1BNA` hold; snapshot `hets` collapse 332→9; build ✓. New files: none. Modified: `src/lib/pdb.ts`, `src/lib/cif.ts`, `scripts/snapshot.mjs`, `src/components/InfoPanel.tsx`, `fixtures/snapshot.json`, `fixtures/SNAPSHOT.md`.
 
 ---
 
