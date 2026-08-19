@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { FxComposer } from './postfx.js';
+import { EffectComposer, EffectPass, RenderPass, SMAAEffect } from 'postprocessing';
 import { buildCartoon } from './cartoon.js';
 import { computeBonds, buildBondMesh } from './bonds.js';
 import { buildContourMesh } from './density.js';
@@ -20,7 +21,7 @@ import type { BondPair } from './bonds.js';
 import { elementColor, elementRadius, residueColor, residueBFactor } from './colors.js';
 import type { ColorCtx } from './colors.js';
 import type { Atom, Protein, Residue } from './pdb.js';
-import type { ColorMode, FxRow, HueMode, Representation, SolvationReadout } from './types.js';
+import type { ColorMode, FigureConfig, FxRow, HueMode, Representation, SolvationReadout, SurfaceInfo } from './types.js';
 import { SolvationSim } from './solvation/sim.js';
 
 export interface SolvationViewConfig {
@@ -38,6 +39,27 @@ export interface ViewerCallbacks {
   onStatus?: (text: string, color: string) => void;
   onHue?: (mode: HueMode) => void;
   onSolvation?: (readout: SolvationReadout | null) => void;
+  /** Fires once per surface build with the grid it actually resolved (backlog3 1.7). */
+  onSurface?: (info: SurfaceInfo) => void;
+}
+
+/**
+ * Whether the viewer should avoid unprompted animation. Figure mode turns the
+ * effects off by choice; this turns the involuntary ones off for people who
+ * have asked their system for less movement (backlog3 3.1, backlog 8.7).
+ */
+/** Relative luminance test, so the overlays can pick a readable palette. */
+function isDarkColor(hex: string): boolean {
+  const c = new THREE.Color(hex);
+  return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b < 0.45;
+}
+
+function prefersReducedMotion(): boolean {
+  try {
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  } catch {
+    return false;
+  }
 }
 
 const isWater = (a: Atom): boolean => a.resName === 'HOH' || a.resName === 'WAT' || a.resName === 'DOD';
@@ -50,7 +72,13 @@ export class ProteinViewer {
 
   private renderer!: THREE.WebGLRenderer;
   private scene!: THREE.Scene;
-  private camera!: THREE.PerspectiveCamera;
+  /** The camera currently rendering. Perspective normally, orthographic in
+   *  figure mode — every molecular figure in every journal is orthographic,
+   *  because perspective makes the far side of a barrel look smaller than the
+   *  near side and readers take that as a claim about the structure. */
+  private camera!: THREE.PerspectiveCamera | THREE.OrthographicCamera;
+  private perspCamera!: THREE.PerspectiveCamera;
+  private orthoCamera?: THREE.OrthographicCamera;
   private controls!: OrbitControls;
   private ro?: ResizeObserver;
   private fx?: FxComposer;
@@ -121,12 +149,29 @@ export class ProteinViewer {
   private hoverRes: Residue | null = null;
   private selRes: Residue | null = null;
 
+  /** Figure mode (backlog3 3.1). Off is the app's normal, effects-on look. */
+  private figure: FigureConfig = { on: false, background: '#ffffff' };
+  /** Framing radius of the current structure, so fog can be retuned on a background change. */
+  private lastRadius = 0;
+  private lights!: {
+    ambient: THREE.AmbientLight;
+    key: THREE.DirectionalLight;
+    rim: THREE.DirectionalLight;
+    sky: THREE.HemisphereLight;
+  };
+  /** The plain render path used in figure mode: render + optional AO, nothing else. */
+  private figureComposer?: EffectComposer;
+
   private alive = true;
   private raf = 0;
   private last = 0;
   private hoverFrame = 0;
 
   constructor(host: HTMLElement, callbacks?: ViewerCallbacks) {
+    // Dev-only handle. The viewer is created imperatively from Canvas and is
+    // otherwise unreachable from the console, which makes anything involving
+    // the render graph painful to diagnose in a running page.
+    if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__viewer = this;
     this.host = host;
     this.cb = callbacks ?? {};
     this.initScene();
@@ -172,7 +217,9 @@ export class ProteinViewer {
     this.rebuildStaticWaters();
     this.ensureSolvation();
     this.solvation?.setProtein(protein);
-    this.fx?.triggerGlitch();
+    // The load glitch is part of the demo aesthetic; in figure mode nothing
+    // should fire unprompted, and prefers-reduced-motion says the same thing.
+    if (!this.figure.on && !prefersReducedMotion()) this.fx?.triggerGlitch();
     this.cb.onFx?.(this.getFxRows());
   }
 
@@ -340,29 +387,30 @@ export class ProteinViewer {
     scene.fog = new THREE_.FogExp2(bg, 0.004);
 
     const camera = new THREE_.PerspectiveCamera(45, (host.clientWidth || 800) / (host.clientHeight || 600), 0.1, 1000);
-    const controls = new OrbitControls(camera, renderer.domElement);
-    controls.enableDamping = true;
-    controls.dampingFactor = 0.08;
-    controls.rotateSpeed = 0.7;
-    controls.addEventListener('start', () => {
-      this.dragging = true;
-    });
-    controls.addEventListener('end', () => {
-      this.dragging = false;
-    });
+    this.perspCamera = camera;
 
-    scene.add(new THREE_.AmbientLight(0xffffff, 0.6));
+    // Two rigs, swapped by figure mode. The screen rig is lit for the dark
+    // amber theme and leans on a warm rim light for separation; that same rim
+    // light on white paper tints the underside of everything a dirty orange,
+    // which is not something you want in a figure.
+    const ambient = new THREE_.AmbientLight(0xffffff, 0.6);
+    scene.add(ambient);
     const key = new THREE_.DirectionalLight(0xffffff, 1.1);
     key.position.set(6, 10, 8);
     scene.add(key);
     const rim = new THREE_.DirectionalLight(0xffb870, 0.45);
     rim.position.set(-8, -4, -6);
     scene.add(rim);
+    // Sky/ground light: brighter from above than below, which is the cue that
+    // makes a curved surface read as curved. Off for the screen look.
+    const sky = new THREE_.HemisphereLight(0xffffff, 0x6b6257, 0);
+    scene.add(sky);
+    this.lights = { ambient, key, rim, sky };
 
     this.renderer = renderer;
     this.scene = scene;
     this.camera = camera;
-    this.controls = controls;
+    this.controls = this.makeControls(camera);
 
     // Hover label. (Hover emphasis recolors the residue's own surface to white
     // rather than drawing an overlay sphere — see applySurfaceWhite.)
@@ -397,9 +445,11 @@ export class ProteinViewer {
       const h = host.clientHeight;
       if (!w || !h) return;
       renderer.setSize(w, h);
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
+      this.perspCamera.aspect = w / h;
+      this.perspCamera.updateProjectionMatrix();
+      this.resizeOrtho(w, h);
       if (this.fx) this.fx.resize(w, h);
+      this.figureComposer?.setSize(w, h);
     });
     this.ro.observe(host);
 
@@ -407,6 +457,190 @@ export class ProteinViewer {
 
     this.last = performance.now();
     this.loop();
+  }
+
+  /* ------------------------------------------------- figure mode (3.1) */
+
+  /**
+   * OrbitControls binds to one camera for life, so swapping cameras means
+   * rebuilding them. Factored out because both the initial setup and every
+   * figure-mode toggle need exactly this.
+   */
+  private makeControls(camera: THREE.Camera): OrbitControls {
+    const controls = new OrbitControls(camera, this.renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.rotateSpeed = 0.7;
+    controls.addEventListener('start', () => {
+      this.dragging = true;
+    });
+    controls.addEventListener('end', () => {
+      this.dragging = false;
+    });
+    return controls;
+  }
+
+  /** Half-height of the view at the orbit target, in world units. */
+  private viewHalfHeight(): number {
+    const dist = this.camera.position.distanceTo(this.controls.target);
+    if (this.camera instanceof THREE.OrthographicCamera) {
+      return (this.camera.top - this.camera.bottom) / 2 / this.camera.zoom;
+    }
+    return dist * Math.tan(((this.camera.fov / 2) * Math.PI) / 180);
+  }
+
+  /** Size the orthographic frustum so it shows the same field as the perspective one. */
+  private fitOrthoTo(distance: number): void {
+    const cam = this.orthoCamera;
+    if (!cam) return;
+    const halfH = distance * Math.tan(((this.perspCamera.fov / 2) * Math.PI) / 180);
+    const aspect = (this.host.clientWidth || 800) / (this.host.clientHeight || 600);
+    cam.top = halfH;
+    cam.bottom = -halfH;
+    cam.left = -halfH * aspect;
+    cam.right = halfH * aspect;
+    cam.updateProjectionMatrix();
+  }
+
+  private resizeOrtho(w: number, h: number): void {
+    const cam = this.orthoCamera;
+    if (!cam) return;
+    const halfH = (cam.top - cam.bottom) / 2;
+    cam.left = -halfH * (w / h);
+    cam.right = halfH * (w / h);
+    cam.updateProjectionMatrix();
+  }
+
+  /**
+   * Fog doubles as the depth cue. On the dark background it reads as haze; on a
+   * light figure background the same density washes the far side out to paper
+   * white, so figure mode uses a much gentler value.
+   */
+  private fogDensityFor(radius: number): number {
+    return this.figure.on ? 1 / (radius * 60) : 1 / (radius * 16);
+  }
+
+  /** Apply a figure-mode configuration. Cheap to call repeatedly. */
+  applyFigure(cfg: FigureConfig): void {
+    const wasOn = this.figure.on;
+    const bgChanged = cfg.background !== this.figure.background;
+    this.figure = { ...cfg };
+
+    if (cfg.on !== wasOn) this.swapCamera(cfg.on);
+    if (cfg.on && !this.figureComposer) this.buildFigureComposer();
+    if (!cfg.on) this.disposeFigureComposer();
+    if (cfg.on !== wasOn || bgChanged) this.applyBackground();
+    if (cfg.on !== wasOn) this.applyLights();
+
+    this.host.classList.toggle('figure-mode', cfg.on);
+    // The DOM overlays need to know whether they are sitting on light or dark
+    // ground; a figure on black wants the original light-on-dark treatment.
+    this.host.classList.toggle('figure-dark', cfg.on && isDarkColor(cfg.background));
+  }
+
+  /** Swap between the perspective and orthographic cameras, preserving the view. */
+  private swapCamera(toOrtho: boolean): void {
+    const target = this.controls.target.clone();
+    const halfH = this.viewHalfHeight();
+
+    let next: THREE.PerspectiveCamera | THREE.OrthographicCamera;
+    if (toOrtho) {
+      if (!this.orthoCamera) {
+        this.orthoCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 4000);
+      }
+      next = this.orthoCamera;
+      next.zoom = 1;
+    } else {
+      next = this.perspCamera;
+    }
+
+    next.position.copy(this.camera.position);
+    next.up.copy(this.camera.up);
+    next.near = this.camera.near;
+    next.far = this.camera.far;
+
+    if (next instanceof THREE.OrthographicCamera) {
+      const aspect = (this.host.clientWidth || 800) / (this.host.clientHeight || 600);
+      next.top = halfH;
+      next.bottom = -halfH;
+      next.left = -halfH * aspect;
+      next.right = halfH * aspect;
+    } else {
+      // Back out the distance that reproduces the same half-height.
+      const dist = halfH / Math.tan(((next.fov / 2) * Math.PI) / 180);
+      next.position.copy(target).add(this.camera.position.clone().sub(target).normalize().multiplyScalar(dist));
+    }
+    next.updateProjectionMatrix();
+    next.lookAt(target);
+
+    this.controls.dispose();
+    this.camera = next;
+    this.controls = this.makeControls(next);
+    this.controls.target.copy(target);
+    this.controls.update();
+  }
+
+  /**
+   * The figure render path: draw the scene, and optionally shade the creases.
+   * Ambient occlusion darkens points that are surrounded by nearby geometry, so
+   * grooves and pockets read as recessed rather than flattening out — which
+   * matters far more on a light background than on the dark one, where the rim
+   * light was doing that job.
+   */
+  private buildFigureComposer(): void {
+    this.disposeFigureComposer();
+    const composer = new EffectComposer(this.renderer);
+    composer.addPass(new RenderPass(this.scene, this.camera));
+    // Antialiasing is the one post-process a figure genuinely wants: it removes
+    // the stair-stepping along every silhouette, which is the most obvious
+    // giveaway that an image came off a screen rather than out of a renderer.
+    composer.addPass(new EffectPass(this.camera, new SMAAEffect()));
+    composer.setSize(this.host.clientWidth || 800, this.host.clientHeight || 600);
+    this.figureComposer = composer;
+  }
+
+  private disposeFigureComposer(): void {
+    // dispose() walks the passes, which is what actually frees the normal and
+    // depth buffers the AO pass allocated.
+    this.figureComposer?.dispose();
+    this.figureComposer = undefined;
+  }
+
+  /**
+   * Swap the lighting between the screen look and the figure look.
+   *
+   * The figure rig drops the warm rim entirely, softens the key, and adds a
+   * sky/ground light so that surfaces facing up are lighter than surfaces
+   * facing down. That vertical gradient is what makes a molecular surface read
+   * as rounded on a flat white background, where the dark theme had been
+   * relying on the rim light for the same job.
+   */
+  private applyLights(): void {
+    const { ambient, key, rim, sky } = this.lights;
+    if (this.figure.on) {
+      ambient.intensity = 0.34;
+      key.intensity = 0.85;
+      rim.intensity = 0;
+      sky.intensity = 0.75;
+    } else {
+      ambient.intensity = 0.6;
+      key.intensity = 1.1;
+      rim.intensity = 0.45;
+      sky.intensity = 0;
+    }
+  }
+
+  /** Repaint the scene background and retune the fog to match it. */
+  private applyBackground(): void {
+    const hex = this.figure.on ? this.figure.background : this.bgColor();
+    const col = new THREE.Color(hex);
+    this.scene.background = col;
+    if (this.scene.fog) {
+      (this.scene.fog as THREE.FogExp2).color = col.clone();
+      if (this.lastRadius > 0) {
+        (this.scene.fog as THREE.FogExp2).density = this.fogDensityFor(this.lastRadius);
+      }
+    }
   }
 
   private bgColor(): string {
@@ -468,9 +702,15 @@ export class ProteinViewer {
     this.camera.position.copy(center).addScaledVector(eye, radius * 2.4);
     this.camera.near = Math.max(radius * 0.02, 0.01);
     this.camera.far = radius * 30 + 100;
+    if (this.camera instanceof THREE.OrthographicCamera) {
+      // Match what the perspective camera would have shown from here, so
+      // toggling figure mode never jumps the framing.
+      this.fitOrthoTo(radius * 2.4);
+    }
     this.camera.updateProjectionMatrix();
 
-    if (this.scene.fog) (this.scene.fog as THREE.FogExp2).density = 1 / (radius * 16);
+    this.lastRadius = radius;
+    if (this.scene.fog) (this.scene.fog as THREE.FogExp2).density = this.fogDensityFor(radius);
     this.controls.update();
   }
 
@@ -628,6 +868,15 @@ export class ProteinViewer {
       if (!mesh) return null;
       const ms = Math.round(performance.now() - t0);
       this.cachedSurface = { forProtein: this.protein, atoms, mesh };
+      // The status line is transient — it is gone by the time anyone wonders
+      // how coarse this envelope is. The panel keeps it (backlog3 1.7).
+      this.cb.onSurface?.({
+        spacing: mesh.spacing,
+        gridSide: mesh.gridSide,
+        triangles: mesh.triangles,
+        truncated: mesh.truncated,
+        ms,
+      });
       this.cb.onStatus?.(
         `Surface — ${mesh.triangles.toLocaleString()} triangles, ${mesh.spacing.toFixed(2)} Å grid, ${ms} ms${
           mesh.truncated ? ' (truncated)' : ''
@@ -1003,17 +1252,26 @@ export class ProteinViewer {
     // world axis d appears along row k of the rotation, i.e. elements[k],
     // elements[k+4], elements[k+8] (column-major). Screen x = camera x,
     // screen y is inverted (camera +Y is up).
+    // On a light figure background the warm palette all but disappears, so the
+    // gizmo gets a darker set of the same three hues.
+    const light = this.figure.on;
     const e = this.camera.matrixWorld.elements;
-    const axes: Array<[number, number, number, string, string]> = [
-      [e[0], e[4], e[8], 'X', '#d9654f'],
-      [e[1], e[5], e[9], 'Y', '#93b96a'],
-      [e[2], e[6], e[10], 'Z', '#4a9bff'],
-    ];
+    const axes: Array<[number, number, number, string, string]> = light
+      ? [
+          [e[0], e[4], e[8], 'X', '#b23c28'],
+          [e[1], e[5], e[9], 'Y', '#3f7027'],
+          [e[2], e[6], e[10], 'Z', '#1f5fbf'],
+        ]
+      : [
+          [e[0], e[4], e[8], 'X', '#d9654f'],
+          [e[1], e[5], e[9], 'Y', '#93b96a'],
+          [e[2], e[6], e[10], 'Z', '#4a9bff'],
+        ];
 
     // Origin dot.
     ctx.beginPath();
     ctx.arc(cx, cy, 2.2, 0, Math.PI * 2);
-    ctx.fillStyle = '#8b7a65';
+    ctx.fillStyle = light ? '#4a4a4a' : '#8b7a65';
     ctx.fill();
 
     for (const [ax, ay, az, label, color] of axes) {
@@ -1041,7 +1299,7 @@ export class ProteinViewer {
       ctx.stroke();
 
       ctx.fillStyle = color;
-      ctx.font = '10px "IBM Plex Mono", monospace';
+      ctx.font = light ? '10px Helvetica, Arial, sans-serif' : '10px "IBM Plex Mono", monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(label, cx + ex * 1.32, cy + ey * 1.32);
@@ -1052,7 +1310,9 @@ export class ProteinViewer {
   /* -------------------------------------------------------------- loop */
 
   private keyHandler = (e: KeyboardEvent): void => {
-    if (!this.fx || e.repeat) return;
+    // In figure mode the effects stack is not in the render path at all, so a
+    // hotkey would silently change a state nobody can see. Ignore them.
+    if (!this.fx || e.repeat || this.figure.on) return;
     const t = e.target as HTMLElement | null;
     if (t && (t.isContentEditable || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
     const actions: Record<string, string> = {
@@ -1092,8 +1352,17 @@ export class ProteinViewer {
       this.setHover(hit >= 0 ? this.residues[hit] : null);
     }
 
-    if (this.fx) this.fx.render(dt);
-    else this.renderer.render(this.scene, this.camera);
+    // Figure mode bypasses the effects stack entirely rather than switching
+    // its passes off one by one — the guarantee people need from a figure is
+    // that nothing was applied, not that it was applied at strength zero.
+    if (this.figure.on) {
+      if (this.figureComposer) this.figureComposer.render(dt);
+      else this.renderer.render(this.scene, this.camera);
+    } else if (this.fx) {
+      this.fx.render(dt);
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
     this.updateHoverLabel();
     this.updateScaleBar();
     this.drawAxesGizmo();

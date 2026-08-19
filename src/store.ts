@@ -5,8 +5,8 @@
  * All mutations flow through setState; components read `state` reactively.
  */
 import { createStore } from 'solid-js/store';
-import type { ColorMode, FxRow, HueMode, LegendRow, Representation, SelectionInfo, SolvationReadout, StatRow } from './lib/types';
-import type { Protein, Residue } from './lib/pdb';
+import type { ColorMode, FigureConfig, FxRow, HueMode, LegendRow, Representation, SelectionInfo, SolvationReadout, StatRow, SurfaceInfo } from './lib/types';
+import type { Protein, Provenance, Residue } from './lib/pdb';
 import { legendFor, residueBFactor } from './lib/colors';
 import { fetchStructure, searchRcsb } from './lib/rcsb';
 import type { SearchHit } from './lib/rcsb';
@@ -14,6 +14,7 @@ import { parseStructure } from './lib/parse';
 import { fetchDensityMaps } from './lib/map';
 import type { DensityMap } from './lib/map';
 import { findResidue, parseUrlView, viewParams } from './lib/url';
+import { DEFAULT_PDB_ID } from './lib/corpus';
 import type { UrlSel } from './lib/url';
 
 interface AppState {
@@ -64,6 +65,12 @@ interface AppState {
   waterScale: number;
   /** Live sim readout, refreshed at the field-report cadence. */
   solvationReadout: SolvationReadout | null;
+  /** Grid the surface build actually resolved (backlog3 1.7). Null until one runs. */
+  surfaceInfo: SurfaceInfo | null;
+  /** Where the derived parts of the model came from (backlog3 1.6). */
+  provenance: Provenance | null;
+  /** Figure mode — the print-ready preset (backlog3 3.1). */
+  figure: FigureConfig;
 }
 
 export const [state, setState] = createStore<AppState>({
@@ -77,7 +84,7 @@ export const [state, setState] = createStore<AppState>({
   chainsN: 0,
   residuesN: 0,
   atomsN: 0,
-  representation: 'backbone',
+  representation: 'cartoon',
   colorMode: 'ss',
   selection: null,
   hover: null,
@@ -107,12 +114,12 @@ export const [state, setState] = createStore<AppState>({
   showWaters: false,
   waterScale: 1.0,
   solvationReadout: null,
+  surfaceInfo: null,
+  provenance: null,
+  figure: { on: false, background: '#ffffff' },
 });
 
 /* ------------------------------------------------ URL state (backlog 5.1) */
-
-/** Structure loaded when the URL carries no `?pdb=` (was hard-coded in App). */
-const DEFAULT_PDB_ID = '1B7T';
 
 /** Whether the current structure was fetched from RCSB (vs a local file) —
  * a local-file view isn't reproducible from a URL, so `pdb` is only written
@@ -146,6 +153,11 @@ export function initFromUrl(): void {
   void loadById(view.pdb || DEFAULT_PDB_ID);
 }
 
+/**
+ * The residue card's contents. B-factor and position are the Cα's, not a
+ * residue average — the panel labels them that way (backlog3 1.2), and a
+ * residue with no resolved Cα reports em-dash rather than a zero.
+ */
 function selectionInfo(r: Residue): SelectionInfo {
   return {
     resName: r.name,
@@ -178,6 +190,9 @@ function applyProtein(p: Protein): void {
   setState({
     protein: p,
     id: p.id,
+    provenance: p.provenance,
+    // The cached surface belongs to the old structure; so does its grid.
+    surfaceInfo: null,
     bMin: Number.isFinite(bMin) ? bMin : 0,
     bMax: Number.isFinite(bMax) ? bMax : 100,
     title: p.title,
@@ -356,6 +371,29 @@ export function setWaterScale(scale: number): void {
 /** Live sim readout from the viewer, at the field-report cadence. */
 export function setSolvationReadout(r: SolvationReadout | null): void {
   setState({ solvationReadout: r });
+}
+
+/* ------------------------------------------------ figure mode (backlog3 3.1) */
+
+/** Backgrounds worth offering: paper white, a soft off-white that photographs
+ *  better in slides, and black for a poster. */
+export const FIGURE_BACKGROUNDS = [
+  { value: '#ffffff', label: 'White' },
+  { value: '#f2efe9', label: 'Warm paper' },
+  { value: '#000000', label: 'Black' },
+] as const;
+
+export function setFigureOn(on: boolean): void {
+  setState('figure', 'on', on);
+}
+
+export function setFigureBackground(background: string): void {
+  setState('figure', 'background', background);
+}
+
+/** Reported once per surface build — the grid it actually resolved. */
+export function setSurfaceInfo(info: SurfaceInfo | null): void {
+  setState({ surfaceInfo: info });
 }
 
 export async function searchRcsbByName(query: string): Promise<void> {

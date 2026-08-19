@@ -14,8 +14,9 @@ export const WATER_R = 1.4;
 const SITE = 3.104; // lattice pitch → 1 water per 29.9 Å³, liquid water at 300 K
 const JITTER = 0.15; // keeps the lattice from crystallising the start state
 
-export const GAMMA = 6.0; // Langevin friction, 1/s (Rapier linear damping)
-export const WATER_DENSITY = 0.087; // → mass ≈ 1 for a 1.4 Å ball
+export const GAMMA = 6.0; // Langevin friction, per solver second (Rapier linear damping)
+// A solver convenience, not g/cm³: chosen so a 1.4 Å ball comes out at mass ≈ 1.
+export const WATER_DENSITY = 0.087;
 /** Hydration-shell classification → colour: bulk · second shell · first shell. */
 export const SHELL_COLOR = [0x1d2c52, 0x3f7fc4, 0x76ecff];
 export const SHELL_NAME = ['bulk', 'second shell', 'first shell'];

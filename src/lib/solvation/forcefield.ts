@@ -17,6 +17,8 @@
  * against the real Rapier solver — do not re-tune them.
  */
 
+import { T_REF, bindScale } from './calibration.js';
+
 /** The body-handle surface the field needs from the physics worker. */
 export interface Vec3 {
   x: number;
@@ -70,13 +72,31 @@ export interface FieldReport {
   grMax: number;
   grPeak: number;
   grPeakR: number;
+  /**
+   * Histogram samples behind `gr`. A g(r) read a second after the run starts is
+   * mostly noise — it was reading ~14× bulk on one structure and ~0.3× on
+   * another before either had settled — so the plot has to be able to say how
+   * much evidence is under it (backlog3 1.3).
+   */
+  grSamples: number;
   firstShell: number;
   secondShell: number;
   bulk: number;
   order: number;
   orderN: number;
   temp: number;
+  /** Measured per-axis RMS speed, in solver units (see v0Ref). */
   rmsV: number;
+  /** Thermostat target at the current temperature, same units as rmsV. */
+  v0: number;
+  /**
+   * The same target at the 300 K reference the model was tuned at. rmsV and v0
+   * are solver units — an "Å/s" that is eleven orders of magnitude off real
+   * water — so nothing physical can be read off them directly. Their ratio to
+   * this reference is the part that means something, and it is what the UI
+   * reports (backlog3 1.2).
+   */
+  v0Ref: number;
 }
 
 export interface ForceField {
@@ -88,8 +108,12 @@ export interface ForceField {
   readonly temp: number;
 }
 
-/* Well depths, in acceleration units (Å/s² at this scene's scale). Ordered the
-   way binding strength actually orders: charged > neutral polar > nonpolar. */
+/* Well depths, in solver units — an acceleration at this scene's scale, NOT
+   kJ/mol and not convertible to one: the solver's time base is 1/60 s per step,
+   not femtoseconds. Only the ratios between these numbers, and their ratio to
+   the thermal noise at the 300 K reference, carry meaning (backlog3 1.2).
+   Ordered the way binding strength actually orders: charged > neutral polar >
+   nonpolar. */
 const EPS = [
   -70, // NONPOLAR — negative: a weak push-off standing in for hydrophobicity
   260, // ACCEPTOR — backbone and hydroxyl oxygen
@@ -102,31 +126,15 @@ const EPS = [
 // away). This is the ordering you can see in the shell.
 const DIPOLE_SIGN = [0, +1, -1, +1, -1];
 
-/*
-  Binding strength as a function of temperature. The wells in EPS are fixed
-  accelerations, so at 300 K their energy is comparable to kT and the shell
-  forms; at 1200 K thermal motion is four times as energetic and the wells no
-  longer hold water against it. Encoded as a linear ramp of the well depth, 1
-  at the reference temperature down to a floor at 1200 K. The floor is
-  deliberate: the layer against the protein is partly packing-limited, so even
-  a fully melted shell keeps a sparse contact layer, and letting the wells hit
-  zero would hand the excluded-volume solver a degenerate force.
-*/
-const BIND = { T_REF: 300, T_MELT: 1200, FLOOR: 0.15 };
-function bindScale(T: number): number {
-  const x = Math.min(BIND.T_MELT, Math.max(BIND.T_REF, T));
-  return BIND.FLOOR + ((1 - BIND.FLOOR) * (BIND.T_MELT - x)) / (BIND.T_MELT - BIND.T_REF);
-}
-
 const DEFAULTS = {
   rcut: 7.0, // protein interaction cutoff, Å — also the g(r) range
   rcutW: 4.8, // water-water cutoff (last stretch contributes <10% of peak force)
   cohesion: 45, // water-water well depth (tuned; see the source file's table)
   align: 26, // dipole alignment torque gain
   spin: 15, // rotational thermal noise, sqrt(T/300) × this
-  gamma: 6.0, // Langevin friction, 1/s (Rapier linear damping)
-  temp: 300, // K, nominal
-  v0at300: 15.0, // per-axis RMS speed at 300 K, Å/s — sets the time scale
+  gamma: 6.0, // Langevin friction, per solver second (Rapier linear damping)
+  temp: 300, // K, nominal — scales thermal motion and well depth about this reference
+  v0at300: 15.0, // per-axis RMS speed at 300 K, solver units — sets the time scale
   skin: 2.6, // Verlet neighbour-list skin
   maxProteinNb: 96,
   maxWaterNb: 64,
@@ -134,7 +142,7 @@ const DEFAULTS = {
   rescaleEvery: 16, // field evaluations between thermostat corrections
   every: 2, // evaluate the field every N solver steps, with N× the impulse
   // Derived state, recomputed by setTemp:
-  v0: 15.0, // current per-axis RMS speed target, Å/s
+  v0: 15.0, // current per-axis RMS speed target, solver units
   bind: 1, // current well binding strength (1 at 300 K → floor at 1200 K)
 };
 
@@ -255,11 +263,11 @@ export function createField(cfg: FieldCfg): ForceField {
 
   function setTemp(T: number): void {
     o.temp = Math.max(1, T);
-    o.v0 = o.v0at300 * Math.sqrt(o.temp / 300);
+    o.v0 = o.v0at300 * Math.sqrt(o.temp / T_REF);
     // Noise variance accumulates per unit time, so a stride of N steps needs
     // sqrt(N) times the kick to hold the same temperature.
     noise = o.v0 * Math.sqrt(2 * o.gamma * (o.every / 60));
-    spinNoise = o.spin * Math.sqrt(o.temp / 300) * Math.sqrt(o.every / 60);
+    spinNoise = o.spin * Math.sqrt(o.temp / T_REF) * Math.sqrt(o.every / 60);
     // And the wells themselves melt: heating weakens the binding, so the shell
     // actually thins rather than just reordering. 1 at 300 K, floor at 1200 K.
     o.bind = bindScale(o.temp);
@@ -572,7 +580,17 @@ export function createField(cfg: FieldCfg): ForceField {
       mass = m || 1;
     },
     tune(m: FieldTune): void {
-      if (m.temp != null) setTemp(m.temp);
+      if (m.temp != null) {
+        const changed = m.temp !== o.temp;
+        setTemp(m.temp);
+        // g(r) accumulates from the start of the run, so samples taken at the
+        // old temperature would keep contributing to a curve now labelled with
+        // the new one. Start it over (backlog3 1.3).
+        if (changed) {
+          gr.fill(0);
+          grSamples = 0;
+        }
+      }
       if (m.align != null) o.align = m.align;
       if (m.cohesion != null) o.cohesion = m.cohesion;
       // A big temperature jump moves everything at once — force a list rebuild.
@@ -605,6 +623,7 @@ export function createField(cfg: FieldCfg): ForceField {
         grMax: o.rcut,
         grPeak: peak,
         grPeakR: peakR,
+        grSamples,
         firstShell,
         secondShell,
         bulk: nWat - firstShell - secondShell,
@@ -612,6 +631,8 @@ export function createField(cfg: FieldCfg): ForceField {
         orderN,
         temp: o.temp,
         rmsV: measuredV,
+        v0: o.v0,
+        v0Ref: o.v0at300,
       };
     },
     resetGr(): void {

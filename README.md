@@ -33,6 +33,34 @@ npm run build      # type-check (tsc) + production build to dist/
 npm run preview
 ```
 
+## Fixture corpus
+
+Ten structures the viewer is checked against, defined once in
+[`src/lib/corpus.ts`](src/lib/corpus.ts) and used twice: they populate the
+dropdown in the sidebar, and they are what the regression harness measures.
+
+They are not a greatest-hits list. Each one breaks something different — an NMR
+ensemble with 38 models, an antibody numbered by a convention that trips up most
+software, an entry too recent to exist in the old file format, two nucleic acids
+the viewer *cannot draw yet*, and a 58,000-atom chaperonin that is the current
+default precisely so its cost is felt rather than filed.
+
+```bash
+npm run fixtures        # download the corpus into fixtures/ (once; they are committed)
+npm run snapshot        # measure everything, rewrite fixtures/SNAPSHOT.md + snapshot.json
+npm run snapshot:check  # fail if the numbers moved (for CI)
+```
+
+The snapshot records atom and chain counts, secondary-structure composition, how
+much had to be guessed, bond counts, B-factor ranges, molecular surface area and
+timings — by running the app's own parsing and geometry code under node, so it
+measures what ships rather than a reimplementation. It is committed, so a change
+to any of those numbers shows up as a diff in review instead of being noticed
+months later. See [`fixtures/SNAPSHOT.md`](fixtures/SNAPSHOT.md).
+
+It is a baseline, not a correctness claim: nothing in it has been checked against
+another program yet.
+
 ## Smoke test
 
 ```bash
@@ -60,6 +88,35 @@ src/
     rcsb.ts               # fetch by PDB ID
     postfx.js             # postprocessing composer (from ~/projects/astar)
 ```
+
+## Reading the numbers
+
+A viewer can draw a confident picture out of a guess, and most of them do. This
+one is built so that whenever it is estimating rather than reporting, it says
+so, in the place you are looking — and every explanation is written for someone
+who does not do this for a living.
+
+- **Every number says what it is.** Wobble values are in Å², distances in Å,
+  density contours in a level relative to that particular map. The hydration
+  model's speeds are shown as a multiple of its own reference point, because
+  they are not real-world velocities and pretending otherwise would be a lie.
+- **The hydration shell is a model, not a simulation.** It shows where water
+  packs around a protein and how firmly it stays. It is not molecular dynamics,
+  there is no real chemistry or real clock behind it, and it cannot give you
+  energies or rates. The panel says this permanently, and plots what it measured
+  so you can judge the result instead of taking it on trust — including telling
+  you when there is too little water in the box for that plot to mean anything.
+- **Guesses are labelled as guesses.** Helices and sheets are marked either
+  "from the file" or "estimated". Bonds carry a note that they were guessed from
+  distance alone. Atoms whose element had to be worked out from their name are
+  counted for you.
+- **Shapes say how carefully they were measured.** The molecular surface reports
+  how finely it was sampled, which gets coarser on bigger structures — so you
+  know when a smooth-looking pocket is smooth because the protein is, and when
+  it is smooth because the measurement was.
+- **Everything derived can explain itself.** The "How this is worked out"
+  panel under each control covers what it does, the settings in use right now,
+  and what it can't tell you.
 
 ## Notes & limits
 

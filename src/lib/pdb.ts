@@ -44,6 +44,25 @@ export interface Chain {
   residues: Residue[];
 }
 
+/**
+ * Where the derived parts of the model came from (backlog3 1.6).
+ *
+ * Both parsers produce guesses in places, and both guesses are invisible once
+ * the structure is built: a kappa-angle secondary structure looks exactly as
+ * confident on screen as a deposited HELIX record, and an element inferred from
+ * a right-justified atom name looks exactly as confident as one read from the
+ * element column. This carries that distinction out to the UI so it can be
+ * said rather than assumed.
+ */
+export interface Provenance {
+  /** 'records' — the file's own HELIX/SHEET (or _struct_conf); 'estimated' — the kappa fallback. */
+  ssSource: 'records' | 'estimated';
+  /** Atoms whose element was inferred from the atom name, not read from the file. */
+  elementsInferred: number;
+  /** Atoms carrying an element either way — the denominator for the above. */
+  elementsTotal: number;
+}
+
 export interface Protein {
   id: string;
   title: string;
@@ -53,6 +72,7 @@ export interface Protein {
   depositionDate: string;
   chains: Chain[];
   hetAtoms: Atom[];
+  provenance: Provenance;
 }
 
 const fnum = (s: string): number => {
@@ -70,8 +90,11 @@ const fint = (s: string): number => {
  * "CA" → C (alpha carbon), "FE" → Fe only when spelled with a lowercase
  * second letter; a right-justified "FE" with no element column is ambiguous
  * and resolves to F. Best effort — the element column is near-universal.
+ *
+ * Exported so the mmCIF parser uses the same fallback (and counts it the same
+ * way) when _atom_site.type_symbol is absent.
  */
-function elementFromName(name: string): string {
+export function elementFromName(name: string): string {
   const clean = name.replace(/\d+/g, '').trim();
   if (!clean) return '';
   const first = clean[0];
@@ -136,6 +159,7 @@ export function parsePdb(text: string, id?: string): Protein {
     depositionDate: '',
     chains: [],
     hetAtoms: [],
+    provenance: { ssSource: 'records', elementsInferred: 0, elementsTotal: 0 },
   };
 
   const titleLines: string[] = [];
@@ -147,13 +171,20 @@ export function parsePdb(text: string, id?: string): Protein {
 
   let model = 1;
   let atomsSeen = false;
+  let elementsInferred = 0;
+  let elementsTotal = 0;
 
   for (const raw of lines) {
     const line = raw.length > 80 ? raw.slice(0, 80) : raw;
     const rec = line.slice(0, 6).trim();
 
     if (rec === 'MODEL') {
-      model = fint(line.slice(6, 10));
+      // The model serial lives in columns 11-14, i.e. slice(10, 14). Reading
+      // slice(6, 10) picks up four blanks, fint turns that into 0, and `model
+      // > 1` below then never fires — so every model of an NMR ensemble was
+      // parsed and merged into the same residues rather than skipped. 1L2Y
+      // came out as 20 residues holding 11,552 atoms: 38 superimposed copies.
+      model = fint(line.slice(10, 14));
       continue;
     }
     if (model > 1) continue; // first model only
@@ -215,7 +246,11 @@ export function parsePdb(text: string, id?: string): Protein {
           element: line.slice(76, 78).trim(),
           het,
         };
-        if (!atom.element) atom.element = elementFromName(atom.name);
+        elementsTotal++;
+        if (!atom.element) {
+          atom.element = elementFromName(atom.name);
+          if (atom.element) elementsInferred++;
+        }
         if (atom.altLoc && atom.altLoc !== 'A') continue; // first conformer only
 
         if (het) {
@@ -255,6 +290,7 @@ export function parsePdb(text: string, id?: string): Protein {
   }
 
   if (ranges.length > 0) {
+    protein.provenance.ssSource = 'records';
     for (const chain of protein.chains) {
       for (const res of chain.residues) {
         for (const r of ranges) {
@@ -266,11 +302,15 @@ export function parsePdb(text: string, id?: string): Protein {
       }
     }
   } else {
+    protein.provenance.ssSource = 'estimated';
     assignSSByGeometry(protein.chains);
   }
   for (const chain of protein.chains) {
     for (const res of chain.residues) if (!res.ss) res.ss = 'C';
   }
+
+  protein.provenance.elementsInferred = elementsInferred;
+  protein.provenance.elementsTotal = elementsTotal;
 
   return protein;
 }

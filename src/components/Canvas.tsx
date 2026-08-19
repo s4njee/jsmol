@@ -9,7 +9,7 @@ import { For, Show } from 'solid-js';
 import { ProteinViewer } from '../lib/protein';
 import SequenceStrip from './SequenceStrip';
 import { findResidue } from '../lib/url';
-import { state, setSelection, setHover, setFxRows, setStatus, setHueMode, setSolvationReadout, loadFile } from '../store';
+import { state, setSelection, setHover, setFxRows, setStatus, setHueMode, setSolvationReadout, setSurfaceInfo, loadFile } from '../store';
 
 export default function Canvas() {
   let viewer: ProteinViewer | null = null;
@@ -30,6 +30,7 @@ export default function Canvas() {
       onStatus: setStatus,
       onHue: setHueMode,
       onSolvation: setSolvationReadout,
+      onSurface: setSurfaceInfo,
     });
     setFxRows(viewer.getFxRows());
   };
@@ -70,6 +71,12 @@ export default function Canvas() {
     });
   });
 
+  // Figure mode: the print-ready preset (backlog3 3.1).
+  createEffect(() => {
+    if (!viewer) return;
+    viewer.applyFigure({ on: state.figure.on, background: state.figure.background });
+  });
+
   // Solvation: simulation + crystallographic-water overlay → viewer.
   createEffect(() => {
     if (!viewer) return;
@@ -103,7 +110,10 @@ export default function Canvas() {
 
   return (
     <div style="display:flex;flex-direction:column;flex:1;min-width:0">
-      <div style="position:relative;flex:1;min-width:0">
+      {/* The figure-mode class lands on the wrapper as well as on the viewer's
+          own host, because the stats row and status line are siblings of the
+          host rather than children of it (backlog3 3.1). */}
+      <div style="position:relative;flex:1;min-width:0" classList={{ 'figure-mode': state.figure.on }}>
         <div
           ref={hostRef}
           style="position:absolute;inset:0"
@@ -118,7 +128,10 @@ export default function Canvas() {
         />
 
         {/* Stats row */}
-        <div style="position:absolute;left:22px;top:20px;display:flex;gap:22px;font-family:'IBM Plex Mono',monospace;pointer-events:none">
+        <div
+          data-chrome
+          style="position:absolute;left:22px;top:20px;display:flex;gap:22px;font-family:'IBM Plex Mono',monospace;pointer-events:none"
+        >
           <For each={state.stats}>
             {(s) => (
               <div style="display:flex;flex-direction:column;gap:3px">
@@ -131,6 +144,7 @@ export default function Canvas() {
 
         {/* Status line */}
         <div
+          data-chrome
           data-status
           style={`position:absolute;left:22px;bottom:20px;font-family:'IBM Plex Mono',monospace;font-size:12px;color:${state.statusColor};pointer-events:none`}
         >

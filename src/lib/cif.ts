@@ -11,7 +11,7 @@
  */
 
 import type { Atom, Protein, Residue, SsCode } from './pdb';
-import { assignSSByGeometry } from './pdb';
+import { assignSSByGeometry, elementFromName } from './pdb';
 
 interface CifLoop {
   category: string;
@@ -136,6 +136,7 @@ export function parseCif(text: string, id?: string): Protein {
     depositionDate: singles.get('_pdbx_database_status.recvd_initial_deposition_date') ?? '',
     chains: [],
     hetAtoms: [],
+    provenance: { ssSource: 'records', elementsInferred: 0, elementsTotal: 0 },
   };
 
   // Molecule name from the first polymer entity's description.
@@ -213,6 +214,8 @@ export function parseCif(text: string, id?: string): Protein {
   const chainMap = new Map<string, Map<string, Residue>>();
   const chainOrder: string[] = [];
   let atomsSeen = false;
+  let elementsInferred = 0;
+  let elementsTotal = 0;
 
   for (const row of atomLoop.rows) {
     const model = row[cModel] ?? '1';
@@ -250,9 +253,17 @@ export function parseCif(text: string, id?: string): Protein {
       z,
       occupancy: parseFloat(row[cOcc] ?? '') || 0,
       bFactor: parseFloat(row[cB] ?? '') || 0,
-      element: row[cType] ?? '',
+      // `.` / `?` are mmCIF's "not given" — reading them literally would make
+      // the element a punctuation mark rather than an empty string, and the
+      // name fallback would never run.
+      element: !MISSING(row[cType]) ? (row[cType] as string) : '',
       het,
     };
+    elementsTotal++;
+    if (!atom.element) {
+      atom.element = elementFromName(atom.name);
+      if (atom.element) elementsInferred++;
+    }
 
     if (het) {
       protein.hetAtoms.push(atom);
@@ -283,6 +294,7 @@ export function parseCif(text: string, id?: string): Protein {
   }
 
   if (ranges.length > 0) {
+    protein.provenance.ssSource = 'records';
     for (const chain of protein.chains) {
       for (const res of chain.residues) {
         for (const r of ranges) {
@@ -294,11 +306,15 @@ export function parseCif(text: string, id?: string): Protein {
       }
     }
   } else {
+    protein.provenance.ssSource = 'estimated';
     assignSSByGeometry(protein.chains);
   }
   for (const chain of protein.chains) {
     for (const res of chain.residues) if (!res.ss) res.ss = 'C';
   }
+
+  protein.provenance.elementsInferred = elementsInferred;
+  protein.provenance.elementsTotal = elementsTotal;
 
   return protein;
 }

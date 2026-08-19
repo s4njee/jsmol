@@ -1,6 +1,10 @@
 /*
  * InfoPanel — the right pane: the selected / hovered residue card, per-chain
  * summary, and structure metadata.
+ *
+ * The residue card is where a number is most likely to be copied into someone's
+ * notes, so it carries its units and says which of its rows is a measurement
+ * and which is an assignment (backlog3 1.2, 1.6).
  */
 import { For, Show } from 'solid-js';
 import { state } from '../store';
@@ -33,13 +37,33 @@ export default function InfoPanel() {
                   <span style="color:#8b7a65;font-size:10px">Chain</span>
                   <span style="color:#f2e9dc">{sel().chain}</span>
                   <span style="color:#8b7a65;font-size:10px">Structure</span>
-                  <span style="color:#f2e9dc">{sel().ss}</span>
-                  <span style="color:#8b7a65;font-size:10px">B-factor</span>
-                  <span style="color:#f2e9dc">{sel().bFactor}</span>
-                  <span style="color:#8b7a65;font-size:10px">Position</span>
-                  <span style="color:#b6a692">({sel().x}, {sel().y}, {sel().z})</span>
+                  <span style="color:#f2e9dc">
+                    {sel().ss}
+                    <Show when={state.provenance?.ssSource === 'estimated'}>
+                      <span style="color:#e8a83c;font-size:10px"> · estimated</span>
+                    </Show>
+                  </span>
+                  <span style="color:#8b7a65;font-size:10px">B-factor Cα</span>
+                  <span style="color:#f2e9dc">
+                    {sel().bFactor}
+                    <Show when={sel().bFactor !== '—'}>
+                      <span style="color:#8b7a65;font-size:10px"> Å²</span>
+                    </Show>
+                  </span>
+                  <span style="color:#8b7a65;font-size:10px">Position Cα</span>
+                  <span style="color:#b6a692">({sel().x}, {sel().y}, {sel().z}) Å</span>
                 </div>
               </div>
+
+              {/* backlog3 1.6: the SS row above reads as fact either way, so
+                  the qualifier travels with it rather than being left to the
+                  sidebar the reader may not be looking at. */}
+              <Show when={state.provenance?.ssSource === 'estimated'}>
+                <div style="font-family:'IBM Plex Mono',monospace;font-size:10px;line-height:1.5;color:#6d5d4a;text-wrap:pretty">
+                  This file does not say where its helices and sheets are, so the viewer estimated them from the shape
+                  of the chain.
+                </div>
+              </Show>
 
               {/* keyed: the amino-acid lookup must be reactive — a non-keyed Show
                   only re-runs its child on a truthiness flip, which would freeze
@@ -99,6 +123,25 @@ export default function InfoPanel() {
           <span style="color:#8b7a65">PDB ID</span>
           <span style="color:#b6a692">{state.id || '—'}</span>
         </div>
+        {/* backlog3 1.6: two derived quantities that look like data. */}
+        <Show when={state.provenance}>
+          <div style="display:flex;flex-wrap:wrap;gap:5px">
+            <span
+              class="badge"
+              classList={{
+                'badge-warn': state.provenance!.ssSource === 'estimated',
+                'badge-ok': state.provenance!.ssSource === 'records',
+              }}
+            >
+              {state.provenance!.ssSource === 'estimated' ? 'shape estimated' : 'shape from file'}
+            </span>
+            <Show when={state.provenance!.elementsInferred > 0}>
+              <span class="badge badge-warn">
+                {state.provenance!.elementsInferred.toLocaleString()} elements guessed
+              </span>
+            </Show>
+          </div>
+        </Show>
       </section>
     </aside>
   );

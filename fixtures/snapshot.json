@@ -1,0 +1,406 @@
+{
+  "generator": "scripts/snapshot.mjs",
+  "corpus": 10,
+  "entries": [
+    {
+      "id": "1AON",
+      "fixture": "1AON.pdb.gz",
+      "sha256": "f3dd153133da",
+      "format": "PDB",
+      "sourceBytes": 4973076,
+      "chains": 21,
+      "residues": 8015,
+      "polymerAtoms": 58674,
+      "hetAtoms": 196,
+      "waters": 0,
+      "ss": {
+        "H": 3835,
+        "S": 1089,
+        "C": 3091
+      },
+      "ssSource": "records",
+      "elementsInferred": 0,
+      "elementsTotal": 58870,
+      "bFactor": {
+        "min": 2.09,
+        "max": 100.09,
+        "mean": 59.66
+      },
+      "bonds": 59087,
+      "radiusOfGyration": 68.5,
+      "maxRadius": 115.38,
+      "timing": {
+        "parseMs": 92,
+        "bondMs": 64,
+        "surfaceMs": 335
+      },
+      "surface": {
+        "triangles": 277988,
+        "spacing": 1.708,
+        "gridSide": 128,
+        "truncated": false,
+        "areaA2": 268805
+      }
+    },
+    {
+      "id": "1PRC",
+      "fixture": "1PRC.pdb.gz",
+      "sha256": "c0fd7db82870",
+      "format": "PDB",
+      "sourceBytes": 985770,
+      "chains": 4,
+      "residues": 1186,
+      "polymerAtoms": 9337,
+      "hetAtoms": 750,
+      "waters": 201,
+      "ss": {
+        "H": 679,
+        "S": 13,
+        "C": 494
+      },
+      "ssSource": "records",
+      "elementsInferred": 0,
+      "elementsTotal": 10288,
+      "bFactor": {
+        "min": 0,
+        "max": 79.44,
+        "mean": 19.31
+      },
+      "bonds": 9643,
+      "radiusOfGyration": 36.49,
+      "maxRadius": 76.1,
+      "timing": {
+        "parseMs": 16,
+        "bondMs": 18,
+        "surfaceMs": 197
+      },
+      "surface": {
+        "triangles": 114472,
+        "spacing": 1.053,
+        "gridSide": 128,
+        "truncated": false,
+        "areaA2": 42159
+      }
+    },
+    {
+      "id": "1UBQ",
+      "fixture": "1UBQ.pdb.gz",
+      "sha256": "43ba18ac5f0c",
+      "format": "PDB",
+      "sourceBytes": 78570,
+      "chains": 1,
+      "residues": 76,
+      "polymerAtoms": 602,
+      "hetAtoms": 0,
+      "waters": 58,
+      "ss": {
+        "H": 16,
+        "S": 0,
+        "C": 60
+      },
+      "ssSource": "records",
+      "elementsInferred": 0,
+      "elementsTotal": 660,
+      "bFactor": {
+        "min": 3.51,
+        "max": 36.19,
+        "mean": 10.58
+      },
+      "bonds": 608,
+      "radiusOfGyration": 11.73,
+      "maxRadius": 25.74,
+      "timing": {
+        "parseMs": 1,
+        "bondMs": 1,
+        "surfaceMs": 65
+      },
+      "surface": {
+        "triangles": 33392,
+        "spacing": 0.597,
+        "gridSide": 84,
+        "truncated": false,
+        "areaA2": 3980
+      }
+    },
+    {
+      "id": "4HHB",
+      "fixture": "4HHB.pdb.gz",
+      "sha256": "0b7830428604",
+      "format": "PDB",
+      "sourceBytes": 473850,
+      "chains": 4,
+      "residues": 574,
+      "polymerAtoms": 4384,
+      "hetAtoms": 174,
+      "waters": 221,
+      "ss": {
+        "H": 448,
+        "S": 0,
+        "C": 126
+      },
+      "ssSource": "records",
+      "elementsInferred": 0,
+      "elementsTotal": 4779,
+      "bFactor": {
+        "min": 7.27,
+        "max": 76.16,
+        "mean": 20.23
+      },
+      "bonds": 4475,
+      "radiusOfGyration": 23.58,
+      "maxRadius": 35.79,
+      "timing": {
+        "parseMs": 3,
+        "bondMs": 4,
+        "surfaceMs": 277
+      },
+      "surface": {
+        "triangles": 165020,
+        "spacing": 0.631,
+        "gridSide": 128,
+        "truncated": false,
+        "areaA2": 21803
+      }
+    },
+    {
+      "id": "1CRN",
+      "fixture": "1CRN.pdb.gz",
+      "sha256": "a794a6a1a675",
+      "format": "PDB",
+      "sourceBytes": 49491,
+      "chains": 1,
+      "residues": 46,
+      "polymerAtoms": 327,
+      "hetAtoms": 0,
+      "waters": 0,
+      "ss": {
+        "H": 21,
+        "S": 0,
+        "C": 25
+      },
+      "ssSource": "records",
+      "elementsInferred": 0,
+      "elementsTotal": 327,
+      "bFactor": {
+        "min": 3.38,
+        "max": 10.8,
+        "mean": 5.81
+      },
+      "bonds": 334,
+      "radiusOfGyration": 9.67,
+      "maxRadius": 15.89,
+      "timing": {
+        "parseMs": 0,
+        "bondMs": 0,
+        "surfaceMs": 53
+      },
+      "surface": {
+        "triangles": 20440,
+        "spacing": 0.593,
+        "gridSide": 69,
+        "truncated": false,
+        "areaA2": 2408
+      }
+    },
+    {
+      "id": "1L2Y",
+      "fixture": "1L2Y.pdb.gz",
+      "sha256": "5c7a37778d31",
+      "format": "PDB",
+      "sourceBytes": 959202,
+      "chains": 1,
+      "residues": 20,
+      "polymerAtoms": 304,
+      "hetAtoms": 0,
+      "waters": 0,
+      "ss": {
+        "H": 15,
+        "S": 0,
+        "C": 5
+      },
+      "ssSource": "records",
+      "elementsInferred": 0,
+      "elementsTotal": 304,
+      "bFactor": {
+        "min": 0,
+        "max": 0,
+        "mean": 0
+      },
+      "bonds": 160,
+      "radiusOfGyration": 7.22,
+      "maxRadius": 13.24,
+      "timing": {
+        "parseMs": 3,
+        "bondMs": 0,
+        "surfaceMs": 15
+      },
+      "surface": {
+        "triangles": 12140,
+        "spacing": 0.594,
+        "gridSide": 58,
+        "truncated": false,
+        "areaA2": 1440
+      }
+    },
+    {
+      "id": "12E8",
+      "fixture": "12E8.pdb.gz",
+      "sha256": "47d28a4d89ef",
+      "format": "PDB",
+      "sourceBytes": 652941,
+      "chains": 4,
+      "residues": 870,
+      "polymerAtoms": 6662,
+      "hetAtoms": 0,
+      "waters": 767,
+      "ss": {
+        "H": 63,
+        "S": 247,
+        "C": 560
+      },
+      "ssSource": "records",
+      "elementsInferred": 0,
+      "elementsTotal": 7429,
+      "bFactor": {
+        "min": 2,
+        "max": 60.15,
+        "mean": 14.4
+      },
+      "bonds": 6820,
+      "radiusOfGyration": 35.89,
+      "maxRadius": 56.09,
+      "timing": {
+        "parseMs": 8,
+        "bondMs": 6,
+        "surfaceMs": 154
+      },
+      "surface": {
+        "triangles": 104952,
+        "spacing": 0.972,
+        "gridSide": 128,
+        "truncated": false,
+        "areaA2": 33202
+      }
+    },
+    {
+      "id": "10JV",
+      "fixture": "10JV.cif.gz",
+      "sha256": "38dfc17b4ef7",
+      "format": "mmCIF",
+      "sourceBytes": 3337944,
+      "chains": 4,
+      "residues": 1442,
+      "polymerAtoms": 22230,
+      "hetAtoms": 354,
+      "waters": 75,
+      "ss": {
+        "H": 645,
+        "S": 332,
+        "C": 465
+      },
+      "ssSource": "records",
+      "elementsInferred": 0,
+      "elementsTotal": 22659,
+      "bFactor": {
+        "min": 25.23,
+        "max": 146.18,
+        "mean": 51.56
+      },
+      "bonds": 11629,
+      "radiusOfGyration": 35.23,
+      "maxRadius": 55.93,
+      "timing": {
+        "parseMs": 107,
+        "bondMs": 11,
+        "surfaceMs": 254
+      },
+      "surface": {
+        "triangles": 172160,
+        "spacing": 0.895,
+        "gridSide": 128,
+        "truncated": false,
+        "areaA2": 46035
+      }
+    },
+    {
+      "id": "1BNA",
+      "fixture": "1BNA.pdb.gz",
+      "sha256": "3b7bfdae4041",
+      "format": "PDB",
+      "sourceBytes": 76464,
+      "chains": 2,
+      "residues": 24,
+      "polymerAtoms": 486,
+      "hetAtoms": 0,
+      "waters": 80,
+      "ss": {
+        "H": 0,
+        "S": 0,
+        "C": 24
+      },
+      "ssSource": "estimated",
+      "elementsInferred": 0,
+      "elementsTotal": 566,
+      "bFactor": {
+        "min": 29.89,
+        "max": 46.57,
+        "mean": 37.37
+      },
+      "bonds": 544,
+      "radiusOfGyration": 13.14,
+      "maxRadius": 22.79,
+      "timing": {
+        "parseMs": 1,
+        "bondMs": 1,
+        "surfaceMs": 46
+      },
+      "surface": {
+        "triangles": 32212,
+        "spacing": 0.596,
+        "gridSide": 94,
+        "truncated": false,
+        "areaA2": 3813
+      }
+    },
+    {
+      "id": "1EHZ",
+      "fixture": "1EHZ.pdb.gz",
+      "sha256": "f12d3b78d597",
+      "format": "PDB",
+      "sourceBytes": 228825,
+      "chains": 1,
+      "residues": 62,
+      "polymerAtoms": 1329,
+      "hetAtoms": 332,
+      "waters": 160,
+      "ss": {
+        "H": 0,
+        "S": 0,
+        "C": 62
+      },
+      "ssSource": "estimated",
+      "elementsInferred": 0,
+      "elementsTotal": 1821,
+      "bFactor": {
+        "min": 28.96,
+        "max": 100.13,
+        "mean": 49.25
+      },
+      "bonds": 1476,
+      "radiusOfGyration": 22.38,
+      "maxRadius": 48.95,
+      "timing": {
+        "parseMs": 3,
+        "bondMs": 3,
+        "surfaceMs": 96
+      },
+      "surface": {
+        "triangles": 70472,
+        "spacing": 0.671,
+        "gridSide": 128,
+        "truncated": false,
+        "areaA2": 10643
+      }
+    }
+  ]
+}

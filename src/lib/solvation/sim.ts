@@ -293,7 +293,14 @@ export class SolvationSim {
       bulk: w.n,
       nWat: w.n,
       rmsV: 0,
+      v0Ref: 1,
       order: 0,
+      orderN: 0,
+      gr: [],
+      grMax: 0,
+      grPeak: 0,
+      grPeakR: 0,
+      grSamples: 0,
       gen,
     });
     console.info(`[solvation] packed ${w.n} waters around ${this.solute!.n} atoms in ${packMs.toFixed(0)} ms`);
@@ -329,6 +336,12 @@ export class SolvationSim {
       case 'field': {
         if (m.gen !== this.gen) return;
         this.applyShell(m.shell as Uint8Array);
+        // The force field measures more than the shell counts — a normalised
+        // g(r) and a dipole order parameter — and both used to stop here
+        // (backlog3 1.3, 1.4). `gr` is copied out of the transferred buffer
+        // into a plain array: it goes into a Solid store, which should hold
+        // ordinary values rather than a view onto a buffer the worker may
+        // reclaim.
         this.opts.onReadout?.({
           temp: m.temp,
           firstShell: m.firstShell,
@@ -336,7 +349,14 @@ export class SolvationSim {
           bulk: m.bulk,
           nWat: this.count,
           rmsV: m.rmsV,
+          v0Ref: m.v0Ref,
           order: m.order,
+          orderN: m.orderN,
+          gr: Array.from(m.gr as Float32Array),
+          grMax: m.grMax,
+          grPeak: m.grPeak,
+          grPeakR: m.grPeakR,
+          grSamples: m.grSamples,
           gen: m.gen,
         });
         break;
