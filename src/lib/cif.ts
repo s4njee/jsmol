@@ -11,7 +11,7 @@
  */
 
 import type { Atom, Protein, Residue, SsCode } from './pdb';
-import { assignSSByGeometry, elementFromName, finalizeResidueKinds } from './pdb';
+import { assignSSByGeometry, elementFromName, finalizeResidueKinds, promoteInlineHetResidues } from './pdb';
 
 interface CifLoop {
   category: string;
@@ -136,7 +136,7 @@ export function parseCif(text: string, id?: string): Protein {
     depositionDate: singles.get('_pdbx_database_status.recvd_initial_deposition_date') ?? '',
     chains: [],
     hetAtoms: [],
-    provenance: { ssSource: 'records', elementsInferred: 0, elementsTotal: 0 },
+    provenance: { ssSource: 'records', elementsInferred: 0, elementsTotal: 0, hetPromoted: 0 },
   };
 
   // Molecule name from the first polymer entity's description.
@@ -279,7 +279,7 @@ export function parseCif(text: string, id?: string): Protein {
     const key = `${resSeq}:${iCode}`;
     let res = resMap.get(key);
     if (!res) {
-      res = { chain, num: resSeq, name: resName, ss: '', atoms: [], ca: null, kind: 'other', anchor: null, c1: null };
+      res = { chain, num: resSeq, name: resName, ss: '', atoms: [], ca: null, kind: 'other', anchor: null, c1: null, iCode };
       resMap.set(key, res);
     }
     res.atoms.push(atom);
@@ -293,6 +293,7 @@ export function parseCif(text: string, id?: string): Protein {
     protein.chains.push({ id: cid, residues, kind: 'other' });
   }
 
+  protein.provenance.hetPromoted = promoteInlineHetResidues(protein);
   finalizeResidueKinds(protein.chains);
 
   const hasProteinChain = protein.chains.some((c) => c.kind === 'protein');

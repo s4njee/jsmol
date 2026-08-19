@@ -21,6 +21,7 @@
       "ssSource": "records",
       "elementsInferred": 0,
       "elementsTotal": 58870,
+      "hetPromoted": 0,
       "bFactor": {
         "min": 2.09,
         "max": 100.09,
@@ -30,9 +31,9 @@
       "radiusOfGyration": 68.5,
       "maxRadius": 115.38,
       "timing": {
-        "parseMs": 81,
-        "bondMs": 61,
-        "surfaceMs": 307
+        "parseMs": 90,
+        "bondMs": 69,
+        "surfaceMs": 340
       },
       "surface": {
         "triangles": 277988,
@@ -61,6 +62,7 @@
       "ssSource": "records",
       "elementsInferred": 0,
       "elementsTotal": 10288,
+      "hetPromoted": 0,
       "bFactor": {
         "min": 0,
         "max": 79.44,
@@ -72,7 +74,7 @@
       "timing": {
         "parseMs": 16,
         "bondMs": 17,
-        "surfaceMs": 171
+        "surfaceMs": 177
       },
       "surface": {
         "triangles": 114472,
@@ -101,6 +103,7 @@
       "ssSource": "records",
       "elementsInferred": 0,
       "elementsTotal": 660,
+      "hetPromoted": 0,
       "bFactor": {
         "min": 3.51,
         "max": 36.19,
@@ -112,7 +115,7 @@
       "timing": {
         "parseMs": 1,
         "bondMs": 1,
-        "surfaceMs": 61
+        "surfaceMs": 62
       },
       "surface": {
         "triangles": 33392,
@@ -141,6 +144,7 @@
       "ssSource": "records",
       "elementsInferred": 0,
       "elementsTotal": 4779,
+      "hetPromoted": 0,
       "bFactor": {
         "min": 7.27,
         "max": 76.16,
@@ -150,9 +154,9 @@
       "radiusOfGyration": 23.58,
       "maxRadius": 35.79,
       "timing": {
-        "parseMs": 3,
-        "bondMs": 3,
-        "surfaceMs": 245
+        "parseMs": 4,
+        "bondMs": 4,
+        "surfaceMs": 252
       },
       "surface": {
         "triangles": 165020,
@@ -181,6 +185,7 @@
       "ssSource": "records",
       "elementsInferred": 0,
       "elementsTotal": 327,
+      "hetPromoted": 0,
       "bFactor": {
         "min": 3.38,
         "max": 10.8,
@@ -192,7 +197,7 @@
       "timing": {
         "parseMs": 0,
         "bondMs": 0,
-        "surfaceMs": 48
+        "surfaceMs": 46
       },
       "surface": {
         "triangles": 20440,
@@ -221,6 +226,7 @@
       "ssSource": "records",
       "elementsInferred": 0,
       "elementsTotal": 304,
+      "hetPromoted": 0,
       "bFactor": {
         "min": 0,
         "max": 0,
@@ -232,7 +238,7 @@
       "timing": {
         "parseMs": 3,
         "bondMs": 0,
-        "surfaceMs": 14
+        "surfaceMs": 15
       },
       "surface": {
         "triangles": 12140,
@@ -261,6 +267,7 @@
       "ssSource": "records",
       "elementsInferred": 0,
       "elementsTotal": 7429,
+      "hetPromoted": 0,
       "bFactor": {
         "min": 2,
         "max": 60.15,
@@ -270,9 +277,9 @@
       "radiusOfGyration": 35.89,
       "maxRadius": 56.09,
       "timing": {
-        "parseMs": 9,
-        "bondMs": 5,
-        "surfaceMs": 146
+        "parseMs": 7,
+        "bondMs": 6,
+        "surfaceMs": 147
       },
       "surface": {
         "triangles": 104952,
@@ -301,6 +308,7 @@
       "ssSource": "records",
       "elementsInferred": 0,
       "elementsTotal": 22659,
+      "hetPromoted": 0,
       "bFactor": {
         "min": 25.23,
         "max": 146.18,
@@ -310,9 +318,9 @@
       "radiusOfGyration": 35.23,
       "maxRadius": 55.93,
       "timing": {
-        "parseMs": 114,
-        "bondMs": 10,
-        "surfaceMs": 247
+        "parseMs": 107,
+        "bondMs": 11,
+        "surfaceMs": 246
       },
       "surface": {
         "triangles": 172160,
@@ -341,6 +349,7 @@
       "ssSource": "not-applicable",
       "elementsInferred": 0,
       "elementsTotal": 566,
+      "hetPromoted": 0,
       "bFactor": {
         "min": 29.89,
         "max": 46.57,
@@ -369,37 +378,38 @@
       "format": "PDB",
       "sourceBytes": 228825,
       "chains": 1,
-      "residues": 62,
-      "polymerAtoms": 1329,
-      "hetAtoms": 332,
+      "residues": 76,
+      "polymerAtoms": 1652,
+      "hetAtoms": 9,
       "waters": 160,
       "ss": {
         "H": 0,
         "S": 0,
-        "C": 62
+        "C": 76
       },
       "ssSource": "not-applicable",
       "elementsInferred": 0,
       "elementsTotal": 1821,
+      "hetPromoted": 14,
       "bFactor": {
         "min": 28.96,
         "max": 100.13,
-        "mean": 49.25
+        "mean": 50.72
       },
-      "bonds": 1476,
-      "radiusOfGyration": 22.38,
-      "maxRadius": 48.95,
+      "bonds": 1845,
+      "radiusOfGyration": 23.05,
+      "maxRadius": 51.15,
       "timing": {
         "parseMs": 3,
         "bondMs": 4,
-        "surfaceMs": 106
+        "surfaceMs": 115
       },
       "surface": {
-        "triangles": 70472,
-        "spacing": 0.671,
+        "triangles": 66336,
+        "spacing": 0.695,
         "gridSide": 128,
         "truncated": false,
-        "areaA2": 10643
+        "areaA2": 10769
       }
     }
   ]

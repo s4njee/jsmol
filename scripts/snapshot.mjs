@@ -118,6 +118,7 @@ function measure(entry) {
     ssSource: p.provenance.ssSource,
     elementsInferred: p.provenance.elementsInferred,
     elementsTotal: p.provenance.elementsTotal,
+    hetPromoted: p.provenance.hetPromoted ?? 0,
     bFactor: {
       min: +bMin.toFixed(2),
       max: +bMax.toFixed(2),

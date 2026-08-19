@@ -68,6 +68,12 @@ export default function InfoPanel() {
                 </div>
               </Show>
 
+              <Show when={(state.provenance?.hetPromoted ?? 0) > 0 && (sel().isNucleic ?? false)}>
+                <div style="font-size:10px;color:#8b7a65;font-family:'IBM Plex Mono',monospace">
+                  modified nucleotide — promoted from HETATM into the chain
+                </div>
+              </Show>
+
               {/* keyed: the amino-acid lookup must be reactive — a non-keyed Show
                   only re-runs its child on a truthiness flip, which would freeze
                   the structure on the first residue while hovering A→B. */}
@@ -147,6 +153,9 @@ export default function InfoPanel() {
               <span class="badge badge-warn">
                 {state.provenance!.elementsInferred.toLocaleString()} elements guessed
               </span>
+            </Show>
+            <Show when={(state.provenance!.hetPromoted ?? 0) > 0}>
+              <span class="badge badge-warn">{state.provenance!.hetPromoted} residues promoted</span>
             </Show>
           </div>
         </Show>

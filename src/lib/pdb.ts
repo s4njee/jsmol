@@ -44,6 +44,7 @@ export interface Residue {
   anchor: Atom | null;
   /** C1' — the glycosidic carbon. Nucleic only. */
   c1: Atom | null;
+  iCode: string;
 }
 
 export interface Chain {
@@ -69,6 +70,8 @@ export interface Provenance {
   elementsInferred: number;
   /** Atoms carrying an element either way — the denominator for the above. */
   elementsTotal: number;
+  /** HETATM residues promoted into polymer chains (modified nucleotides). */
+  hetPromoted: number;
 }
 
 export interface Protein {
@@ -185,6 +188,100 @@ export function finalizeResidueKinds(chains: Chain[]): void {
   }
 }
 
+/*
+ * promoteInlineHetResidues — modified nucleotides deposited as HETATM that
+ * are covalently in the backbone (P within 2.0 Å of a chain O3', or O3'
+ * within 2.0 Å of a chain P). 2.0 Å matches computeBonds' covalent cutoff
+ * (bonds.ts:26) — one heuristic, one constant. No residue-number fallback;
+ * numbering is not trustworthy (Kabat insertion codes).
+ */
+export function promoteInlineHetResidues(protein: Protein): number {
+  const isWater = (resName: string) => resName === 'HOH' || resName === 'WAT' || resName === 'DOD';
+  const groups = new Map<string, { chain: string; resSeq: number; iCode: string; resName: string; atoms: Atom[] }>();
+  for (const a of protein.hetAtoms) {
+    if (isWater(a.resName)) continue;
+    const key = `${a.chain}:${a.resSeq}:${a.iCode}`;
+    let g = groups.get(key);
+    if (!g) {
+      g = { chain: a.chain, resSeq: a.resSeq, iCode: a.iCode, resName: a.resName, atoms: [] };
+      groups.set(key, g);
+    }
+    g.atoms.push(a);
+  }
+  const candidates: Array<{ key: string; chain: string; resSeq: number; iCode: string; resName: string; atoms: Atom[] }> = [];
+  for (const [key, g] of groups) {
+    let hasC1 = false;
+    for (const a of g.atoms) if (a.name === "C1'" || a.name === 'C1*') { hasC1 = true; break; }
+    if (!hasC1) continue;
+    candidates.push({ key, ...g });
+  }
+  if (!candidates.length) return 0;
+  const chainO3: Array<{ x: number; y: number; z: number }> = [];
+  const chainP: Array<{ x: number; y: number; z: number }> = [];
+  for (const chain of protein.chains) {
+    for (const res of chain.residues) {
+      for (const a of res.atoms) {
+        if (a.name === "O3'" || a.name === 'O3*') chainO3.push(a);
+        if (a.name === 'P') chainP.push(a);
+      }
+    }
+  }
+  const cutoffSq = 2.0 * 2.0;
+  const promotedKeys = new Set<string>();
+  for (const cand of candidates) {
+    let pAtom: Atom | null = null;
+    let o3Atom: Atom | null = null;
+    for (const a of cand.atoms) {
+      if (a.name === 'P') pAtom = a;
+      else if (a.name === "O3'" || a.name === 'O3*') o3Atom = a;
+    }
+    let doPromote = false;
+    if (pAtom) {
+      for (const o of chainO3) {
+        const dx = pAtom.x - o.x, dy = pAtom.y - o.y, dz = pAtom.z - o.z;
+        if (dx * dx + dy * dy + dz * dz <= cutoffSq) { doPromote = true; break; }
+      }
+    }
+    if (!doPromote && o3Atom) {
+      for (const p of chainP) {
+        const dx = o3Atom.x - p.x, dy = o3Atom.y - p.y, dz = o3Atom.z - p.z;
+        if (dx * dx + dy * dy + dz * dz <= cutoffSq) { doPromote = true; break; }
+      }
+    }
+    if (doPromote) promotedKeys.add(cand.key);
+  }
+  if (!promotedKeys.size) return 0;
+  const promotedAtoms = new Set<Atom>();
+  for (const cand of candidates) if (promotedKeys.has(cand.key)) for (const a of cand.atoms) promotedAtoms.add(a);
+  protein.hetAtoms = protein.hetAtoms.filter((a) => !promotedAtoms.has(a));
+  for (const cand of candidates) {
+    if (!promotedKeys.has(cand.key)) continue;
+    const residue: Residue = {
+      chain: cand.chain,
+      num: cand.resSeq,
+      name: cand.resName,
+      ss: 'C',
+      atoms: cand.atoms.slice(),
+      ca: null,
+      kind: 'other',
+      anchor: null,
+      c1: null,
+      iCode: cand.iCode,
+    };
+    let target = protein.chains.find((c) => c.id === cand.chain);
+    if (!target) {
+      target = { id: cand.chain, residues: [], kind: 'other' };
+      protein.chains.push(target);
+    }
+    target.residues.push(residue);
+  }
+  for (const chain of protein.chains) {
+    chain.residues.sort((a, b) => (a.num - b.num) || a.iCode.localeCompare(b.iCode) || a.name.localeCompare(b.name));
+  }
+  finalizeResidueKinds(protein.chains);
+  return promotedKeys.size;
+}
+
 /**
  * Approximate secondary structure from backbone geometry, used only when the
  * file has no HELIX/SHEET records (common for NMR). kappa = virtual bond
@@ -236,7 +333,7 @@ export function parsePdb(text: string, id?: string): Protein {
     depositionDate: '',
     chains: [],
     hetAtoms: [],
-    provenance: { ssSource: 'records', elementsInferred: 0, elementsTotal: 0 },
+    provenance: { ssSource: 'records', elementsInferred: 0, elementsTotal: 0, hetPromoted: 0 },
   };
 
   const titleLines: string[] = [];
@@ -344,7 +441,7 @@ export function parsePdb(text: string, id?: string): Protein {
         const key = `${resSeq}:${iCode}`;
         let res = resMap.get(key);
         if (!res) {
-          res = { chain, num: resSeq, name: atom.resName, ss: '', atoms: [], ca: null, kind: 'other', anchor: null, c1: null };
+          res = { chain, num: resSeq, name: atom.resName, ss: '', atoms: [], ca: null, kind: 'other', anchor: null, c1: null, iCode };
           resMap.set(key, res);
         }
         res.atoms.push(atom);
@@ -366,6 +463,7 @@ export function parsePdb(text: string, id?: string): Protein {
     protein.chains.push({ id: cid, residues, kind: 'other' });
   }
 
+  protein.provenance.hetPromoted = promoteInlineHetResidues(protein);
   finalizeResidueKinds(protein.chains);
 
   const hasProteinChain = protein.chains.some((c) => c.kind === 'protein');

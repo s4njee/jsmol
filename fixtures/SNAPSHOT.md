@@ -26,7 +26,7 @@ silently.
 | `12E8` | PDB | 4 | 870 | 6,662 | 0 | 767 | 6,820 |
 | `10JV` | mmCIF | 4 | 1,442 | 22,230 | 354 | 75 | 11,629 |
 | `1BNA` | PDB | 2 | 24 | 486 | 0 | 80 | 544 |
-| `1EHZ` | PDB | 1 | 62 | 1,329 | 332 | 160 | 1,476 |
+| `1EHZ` | PDB | 1 | 76 | 1,652 | 9 | 160 | 1,845 |
 
 ## What had to be guessed
 
@@ -62,7 +62,7 @@ It is here because it moves whenever the surface builder changes.
 | `12E8` | 35.89 | 56.09 | 2 / 14.4 / 60.15 | 0.97 | 104,952 | 33,202 |
 | `10JV` | 35.23 | 55.93 | 25.23 / 51.56 / 146.18 | 0.90 | 172,160 | 46,035 |
 | `1BNA` | 13.14 | 22.79 | 29.89 / 37.37 / 46.57 | 0.60 | 32,212 | 3,813 |
-| `1EHZ` | 22.38 | 48.95 | 28.96 / 49.25 / 100.13 | 0.67 | 70,472 | 10,643 |
+| `1EHZ` | 23.05 | 51.15 | 28.96 / 50.72 / 100.13 | 0.69 | 66,336 | 10,769 |
 
 ## Cost
 
@@ -74,16 +74,16 @@ moment to appear.
 
 | Structure | Parse | Bonds | Surface |
 |---|--:|--:|--:|
-| `1AON` | 81 ms | 61 ms | 307 ms |
-| `1PRC` | 16 ms | 17 ms | 171 ms |
-| `1UBQ` | 1 ms | 1 ms | 61 ms |
-| `4HHB` | 3 ms | 3 ms | 245 ms |
-| `1CRN` | 0 ms | 0 ms | 48 ms |
-| `1L2Y` | 3 ms | 0 ms | 14 ms |
-| `12E8` | 9 ms | 5 ms | 146 ms |
-| `10JV` | 114 ms | 10 ms | 247 ms |
+| `1AON` | 90 ms | 69 ms | 340 ms |
+| `1PRC` | 16 ms | 17 ms | 177 ms |
+| `1UBQ` | 1 ms | 1 ms | 62 ms |
+| `4HHB` | 4 ms | 4 ms | 252 ms |
+| `1CRN` | 0 ms | 0 ms | 46 ms |
+| `1L2Y` | 3 ms | 0 ms | 15 ms |
+| `12E8` | 7 ms | 6 ms | 147 ms |
+| `10JV` | 107 ms | 11 ms | 246 ms |
 | `1BNA` | 1 ms | 1 ms | 42 ms |
-| `1EHZ` | 3 ms | 4 ms | 106 ms |
+| `1EHZ` | 3 ms | 4 ms | 115 ms |
 
 ## Known-bad entries
 
