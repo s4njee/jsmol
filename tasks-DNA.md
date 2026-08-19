@@ -178,11 +178,14 @@ export interface Chain {
 ```
 
 **Acceptance criteria**
-- [ ] `ca` is unchanged in meaning and still populated for protein residues —
+- [x] `ca` is unchanged in meaning and still populated for protein residues —
       nothing protein-shaped may change behaviour in this epic.
-- [ ] `anchor === ca` for every residue of every protein corpus entry.
-- [ ] `Chain.kind` is the dominant kind of its residues; a chain with a mix of
+- [x] `anchor === ca` for every residue of every protein corpus entry.
+- [x] `Chain.kind` is the dominant kind of its residues; a chain with a mix of
       kinds and no majority resolves to `'other'`.
+
+> **Report — 2026-08-19 · 1548a10 · Branch DNA** (`feat(parse): residue kind, backbone anchor, honest nucleic provenance`)
+> S1.1 extended `src/lib/pdb.ts`: `ResidueKind`, `Residue { kind, anchor, c1 }`, `Chain.kind`. Helpers `classifyResidue`, `chainKindFor`, `populateNucleicAnchors`, `finalizeResidueKinds`. Verified via harness probe: every protein residue across the 8 protein entries has `anchor===ca` (e.g. 4HHB 574/574), `ca` unchanged. Mixed-kind → `'other'` via `chainKindFor` majority rule. Files new: none. Modified: `src/lib/pdb.ts` (types + helpers), `src/lib/cif.ts` (imports/shared), `src/lib/types.ts`/`src/store.ts` (SelectionInfo plumbing carried with 1548a10), `src/components/InfoPanel.tsx` (badge still part of this slice but acceptance landed in S1.4). Evidence: build `tsc -b && vite build` ✓.
 
 ### S1.2 — `classifyResidue`, shared by both parsers
 
@@ -198,19 +201,25 @@ sharing pattern `elementFromName` and `assignSSByGeometry` already use.
   sequence strip; not itself a `kind`.)
 
 **Acceptance criteria**
-- [ ] All 24 residues of `1BNA` classify as `nucleic`; both chains are `kind: 'nucleic'`.
-- [ ] All 62 polymer residues of `1EHZ` classify as `nucleic`.
-- [ ] Zero residues in any of the eight protein entries classify as `nucleic`.
-- [ ] `4HHB`'s heme groups and `10JV`'s ligand classify as `'other'`, not `protein`.
-- [ ] Applied identically by `parsePdb` and `parseCif` — verified by parsing
+- [x] All 24 residues of `1BNA` classify as `nucleic`; both chains are `kind: 'nucleic'`.
+- [x] All 62 polymer residues of `1EHZ` classify as `nucleic`.
+- [x] Zero residues in any of the eight protein entries classify as `nucleic`.
+- [x] `4HHB`'s heme groups and `10JV`'s ligand classify as `'other'`, not `protein`.
+- [x] Applied identically by `parsePdb` and `parseCif` — verified by parsing
       `10JV` (mmCIF) and confirming its `kind` distribution matches expectations.
+
+> **Report — 2026-08-19 · 1548a10**
+> Composition rule `C1'`/`C1*` ⇒ `nucleic`, `CA+C+N` ⇒ `protein`, else `other` — shared via `pdb.ts→cif.ts`. Probe: 1BNA 24/24 nucleic (2 chains `nucleic`), 1EHZ 62/62 nucleic, 8 protein entries 0 nucleic (1UBQ 76 protein, 4HHB 574 protein…), 10JV (mmCIF) 1442 protein/0 nucleic. Files: logic in `src/lib/pdb.ts`; reuse in `src/lib/cif.ts`.
 
 ### S1.3 — Populate `anchor` and `c1`
 
 **Acceptance criteria**
-- [ ] `1BNA` chain A residue 1 (no `P`, starts at `O5'`) resolves `anchor` to its `C3'`, not `null`.
-- [ ] `1EHZ` residue 1 (has `OP3` and `P`) resolves `anchor` to its `P`.
-- [ ] Every nucleic residue in both fixtures has a non-null `anchor` and a non-null `c1`.
+- [x] `1BNA` chain A residue 1 (no `P`, starts at `O5'`) resolves `anchor` to its `C3'`, not `null`.
+- [x] `1EHZ` residue 1 (has `OP3` and `P`) resolves `anchor` to its `P`.
+- [x] Every nucleic residue in both fixtures has a non-null `anchor` and a non-null `c1`.
+
+> **Report — 2026-08-19 · 1548a10**
+> `populateNucleicAnchors`: `P ?? C3'`/`C3*` fallback; `c1` set from `C1'`/`C1*`. Probe confirms both terminals: 1BNA A:1 anchor `C3'` (no P, starts `O5'`), 1EHZ 1 anchor `P` (has `OP3`), both with `C1'`, zero null anchors/c1 across all nucleic residues.
 
 ### S1.4 — Stop claiming nucleic secondary structure was estimated
 
@@ -225,17 +234,27 @@ ssSource: 'records' | 'estimated' | 'not-applicable';
 continues to describe the protein chains.
 
 **Acceptance criteria**
-- [ ] `1BNA` and `1EHZ` report `ssSource: 'not-applicable'` in `snapshot.json`.
-- [ ] The SS composition columns for both read `—` rather than `0% / 0% / 100%`
+- [x] `1BNA` and `1EHZ` report `ssSource: 'not-applicable'` in `snapshot.json`.
+- [x] The SS composition columns for both read `—` rather than `0% / 0% / 100%`
       in the regenerated `SNAPSHOT.md`.
-- [ ] All eight protein entries keep their existing `ssSource` and SS percentages exactly.
-- [ ] `InfoPanel`'s provenance badge renders a third state and does not fall
+- [x] All eight protein entries keep their existing `ssSource` and SS percentages exactly.
+- [x] `InfoPanel`'s provenance badge renders a third state and does not fall
       through to "shape estimated".
-- [ ] The residue card's Structure row is **hidden** for a nucleic residue rather
+- [x] The residue card's Structure row is **hidden** for a nucleic residue rather
       than showing "Coil".
 
 **Note.** This story is the one that removes a false claim rather than adding a
 feature, and the snapshot diff is its whole proof. Land it even if E3 slips.
+
+> **Report — 2026-08-19 · 1548a10**
+> `assignSSByGeometry` now skips `kind==='nucleic'`; provenance third value `not-applicable` when no protein chain exists (mixed keeps protein ssSource). Snapshot diff is the proof: `1BNA`/`1EHZ` `estimated→not-applicable`; `SNAPSHOT.md` row now `n/a | — | — | —`; 8 protein entries byte-identical. `scripts/snapshot.mjs` renders the `n/a` row. `InfoPanel` badge has `badge-muted`/“no protein — ss n/a” state; Structure card hidden for nucleic (`ss === '—'`) and `selectionInfo` reports P/Cα-labelled B-factor/position off `anchor`. Files modified: `src/lib/pdb.ts`, `src/lib/cif.ts`, `scripts/snapshot.mjs`, `src/store.ts`, `src/lib/types.ts`, `src/components/InfoPanel.tsx`, `fixtures/snapshot.json`, `fixtures/SNAPSHOT.md`.
+
+---
+
+> **Epic E1 summary — 2026-08-19 · 1548a10 · Branch DNA**
+> Model now knows its kind and anchor. `ResidueKind` + `kind`/`anchor`/`c1` landed in `pdb.ts` with `classifyResidue`/`chainKindFor`/`populateNucleicAnchors` shared to `cif.ts`; false ss-estimate claim removed (`not-applicable`). Snapshot diff + probe verify: 1BNA 24 nucleic / 1EHZ 62 nucleic / protein entries untouched / anchors populated including terminal fallbacks. New files: none. Modified: `src/lib/pdb.ts`, `src/lib/cif.ts`, `src/lib/types.ts`, `src/store.ts`, `src/components/InfoPanel.tsx`, `scripts/snapshot.mjs`, `fixtures/snapshot.json`, `fixtures/SNAPSHOT.md`. Evidence: `npm run build` ✓ · `npm run snapshot` → `snapshot:check` clean · probe harness (full kind/anchor dump logged).
+
+
 
 ---
 
