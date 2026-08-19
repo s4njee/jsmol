@@ -198,6 +198,9 @@ const md = [
   '| Structure | Secondary structure | Helix | Sheet | Coil | Elements guessed |',
   '|---|---|--:|--:|--:|--:|',
   ...entries.map((e) => {
+    if (e.ssSource === 'not-applicable') {
+      return `| \`${e.id}\` | n/a | — | — | — | ${e.elementsInferred.toLocaleString()} / ${e.elementsTotal.toLocaleString()} |`;
+    }
     const t = e.residues || 1;
     return `| \`${e.id}\` | ${e.ssSource === 'estimated' ? '**estimated**' : 'from file'} | ${pct(e.ss.H, t)}% | ${pct(e.ss.S, t)}% | ${pct(e.ss.C, t)}% | ${e.elementsInferred.toLocaleString()} / ${e.elementsTotal.toLocaleString()} |`;
   }),

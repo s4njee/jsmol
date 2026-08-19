@@ -70,6 +70,8 @@ export interface AppState {
   surfaceInfo: SurfaceInfo | null;
   /** Where the derived parts of the model came from (backlog3 1.6). */
   provenance: Provenance | null;
+  /** True when no protein chain exists — secondary structure is not applicable rather than estimated. */
+  provenanceNotApplicable: boolean;
   /** Figure mode — the print-ready preset (backlog3 3.1). */
   figure: FigureConfig;
   /** High-resolution print export settings (backlog3 3.4). */
@@ -124,6 +126,7 @@ export const [state, setState] = createStore<AppState>({
   solvationReadout: null,
   surfaceInfo: null,
   provenance: null,
+  provenanceNotApplicable: false,
   figure: { on: false, background: '#ffffff' },
   exportPreset: 'single-300',
   exportTransparent: false,
@@ -168,20 +171,23 @@ export function initFromUrl(): void {
 }
 
 /**
- * The residue card's contents. B-factor and position are the Cα's, not a
- * residue average — the panel labels them that way (backlog3 1.2), and a
- * residue with no resolved Cα reports em-dash rather than a zero.
+ * The residue card's contents. B-factor and position are the anchor's (P for
+ * nucleic, Cα for protein), not a residue average — the panel labels them that
+ * way (backlog3 1.2), and a residue with no resolved anchor reports em-dash.
  */
 function selectionInfo(r: Residue): SelectionInfo {
+  const anchor = r.anchor ?? r.ca;
+  const isNucleic = r.kind === 'nucleic';
   return {
     resName: r.name,
     num: r.num,
     chain: r.chain.trim() || '?',
-    ss: r.ss === 'H' ? 'Helix' : r.ss === 'S' ? 'Strand' : r.ss === 'C' ? 'Coil' : '—',
-    bFactor: r.ca ? r.ca.bFactor.toFixed(1) : '—',
-    x: +(r.ca?.x ?? 0).toFixed(1),
-    y: +(r.ca?.y ?? 0).toFixed(1),
-    z: +(r.ca?.z ?? 0).toFixed(1),
+    ss: isNucleic ? '—' : r.ss === 'H' ? 'Helix' : r.ss === 'S' ? 'Strand' : r.ss === 'C' ? 'Coil' : '—',
+    bFactor: anchor ? anchor.bFactor.toFixed(1) : '—',
+    x: +(anchor?.x ?? 0).toFixed(1),
+    y: +(anchor?.y ?? 0).toFixed(1),
+    z: +(anchor?.z ?? 0).toFixed(1),
+    isNucleic,
   };
 }
 
@@ -205,6 +211,7 @@ function applyProtein(p: Protein): void {
     protein: p,
     id: p.id,
     provenance: p.provenance,
+    provenanceNotApplicable: p.provenance.ssSource === 'not-applicable',
     // The cached surface belongs to the old structure; so does its grid.
     surfaceInfo: null,
     bMin: Number.isFinite(bMin) ? bMin : 0,

@@ -30,6 +30,8 @@ export interface Atom {
   het: boolean;
 }
 
+export type ResidueKind = 'protein' | 'nucleic' | 'other';
+
 export interface Residue {
   chain: string;
   num: number;
@@ -37,11 +39,17 @@ export interface Residue {
   ss: SsCode;
   atoms: Atom[];
   ca: Atom | null;
+  kind: ResidueKind;
+  /** Backbone anchor: Cα for protein, P for nucleic (C3' when P is absent). */
+  anchor: Atom | null;
+  /** C1' — the glycosidic carbon. Nucleic only. */
+  c1: Atom | null;
 }
 
 export interface Chain {
   id: string;
   residues: Residue[];
+  kind: ResidueKind;
 }
 
 /**
@@ -55,8 +63,8 @@ export interface Chain {
  * said rather than assumed.
  */
 export interface Provenance {
-  /** 'records' — the file's own HELIX/SHEET (or _struct_conf); 'estimated' — the kappa fallback. */
-  ssSource: 'records' | 'estimated';
+  /** 'records' — the file's own HELIX/SHEET (or _struct_conf); 'estimated' — the kappa fallback; 'not-applicable' — no protein to describe. */
+  ssSource: 'records' | 'estimated' | 'not-applicable';
   /** Atoms whose element was inferred from the atom name, not read from the file. */
   elementsInferred: number;
   /** Atoms carrying an element either way — the denominator for the above. */
@@ -110,15 +118,84 @@ function moleculeName(compndLines: string[]): string {
   return m ? m[1].replace(/\s+/g, ' ').trim() : '';
 }
 
+export function classifyResidue(res: Residue): ResidueKind {
+  let hasC1 = false;
+  let hasCA = false;
+  let hasC = false;
+  let hasN = false;
+  for (const a of res.atoms) {
+    const n = a.name;
+    if (n === "C1'" || n === 'C1*') hasC1 = true;
+    if (n === 'CA') hasCA = true;
+    if (n === 'C') hasC = true;
+    if (n === 'N') hasN = true;
+  }
+  if (hasC1) return 'nucleic';
+  if (hasCA && hasC && hasN) return 'protein';
+  return 'other';
+}
+
+export function chainKindFor(residues: Residue[]): ResidueKind {
+  if (!residues.length) return 'other';
+  let p = 0;
+  let n = 0;
+  let o = 0;
+  for (const r of residues) {
+    if (r.kind === 'protein') p++;
+    else if (r.kind === 'nucleic') n++;
+    else o++;
+  }
+  const best = Math.max(p, n, o);
+  const winners = (p === best ? 1 : 0) + (n === best ? 1 : 0) + (o === best ? 1 : 0);
+  if (winners !== 1) return 'other';
+  if (p === best) return 'protein';
+  if (n === best) return 'nucleic';
+  return 'other';
+}
+
+export function populateNucleicAnchors(residues: Residue[]): void {
+  for (const r of residues) {
+    if (r.kind !== 'nucleic') {
+      r.anchor = r.ca;
+      continue;
+    }
+    let p: Atom | null = null;
+    let c3: Atom | null = null;
+    let c1: Atom | null = null;
+    for (const a of r.atoms) {
+      if (a.name === 'P') p = a;
+      else if (a.name === "C3'" || a.name === 'C3*') c3 = a;
+      if (a.name === "C1'" || a.name === 'C1*') c1 = a;
+    }
+    r.c1 = c1;
+    r.anchor = p ?? c3 ?? null;
+    if (!r.ca) {
+      // keep ca null for nucleic; anchor is the positioning handle
+    }
+  }
+}
+
+export function finalizeResidueKinds(chains: Chain[]): void {
+  for (const chain of chains) {
+    for (const res of chain.residues) {
+      res.kind = classifyResidue(res);
+    }
+    populateNucleicAnchors(chain.residues);
+    chain.kind = chainKindFor(chain.residues);
+  }
+}
+
 /**
  * Approximate secondary structure from backbone geometry, used only when the
  * file has no HELIX/SHEET records (common for NMR). kappa = virtual bond
  * angle at the Cα of residue i: α-helix ≈ 60°, β-strand ≈ 140°. Classification
  * is smoothed over a 3-residue window. Clearly approximate — a real DSSP pass
  * is out of scope. Exported so the mmCIF parser can reuse the same fallback.
+ * Skips nucleic chains — their P/C3' trace has no business being called helix.
  */
 export function assignSSByGeometry(chains: Chain[]): void {
   for (const chain of chains) {
+    if (chain.kind === 'nucleic') continue;
     const res = chain.residues;
     const n = res.length;
     if (n < 4) continue;
@@ -267,7 +344,7 @@ export function parsePdb(text: string, id?: string): Protein {
         const key = `${resSeq}:${iCode}`;
         let res = resMap.get(key);
         if (!res) {
-          res = { chain, num: resSeq, name: atom.resName, ss: '', atoms: [], ca: null };
+          res = { chain, num: resSeq, name: atom.resName, ss: '', atoms: [], ca: null, kind: 'other', anchor: null, c1: null };
           resMap.set(key, res);
         }
         res.atoms.push(atom);
@@ -286,10 +363,15 @@ export function parsePdb(text: string, id?: string): Protein {
 
   for (const cid of chainOrder) {
     const residues = [...chainMap.get(cid)!.values()].sort((a, b) => a.num - b.num);
-    protein.chains.push({ id: cid, residues });
+    protein.chains.push({ id: cid, residues, kind: 'other' });
   }
 
-  if (ranges.length > 0) {
+  finalizeResidueKinds(protein.chains);
+
+  const hasProteinChain = protein.chains.some((c) => c.kind === 'protein');
+  if (!hasProteinChain) {
+    protein.provenance.ssSource = 'not-applicable';
+  } else if (ranges.length > 0) {
     protein.provenance.ssSource = 'records';
     for (const chain of protein.chains) {
       for (const res of chain.residues) {

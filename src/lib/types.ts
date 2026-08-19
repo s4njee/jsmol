@@ -33,6 +33,7 @@ export interface SelectionInfo {
   x: number;
   y: number;
   z: number;
+  isNucleic: boolean;
 }
 
 /** A stat readout in the top-left overlay (mirrors the A* stats row). */

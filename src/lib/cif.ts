@@ -11,7 +11,7 @@
  */
 
 import type { Atom, Protein, Residue, SsCode } from './pdb';
-import { assignSSByGeometry, elementFromName } from './pdb';
+import { assignSSByGeometry, elementFromName, finalizeResidueKinds } from './pdb';
 
 interface CifLoop {
   category: string;
@@ -279,7 +279,7 @@ export function parseCif(text: string, id?: string): Protein {
     const key = `${resSeq}:${iCode}`;
     let res = resMap.get(key);
     if (!res) {
-      res = { chain, num: resSeq, name: resName, ss: '', atoms: [], ca: null };
+      res = { chain, num: resSeq, name: resName, ss: '', atoms: [], ca: null, kind: 'other', anchor: null, c1: null };
       resMap.set(key, res);
     }
     res.atoms.push(atom);
@@ -290,10 +290,15 @@ export function parseCif(text: string, id?: string): Protein {
 
   for (const cid of chainOrder) {
     const residues = [...chainMap.get(cid)!.values()].sort((a, b) => a.num - b.num);
-    protein.chains.push({ id: cid, residues });
+    protein.chains.push({ id: cid, residues, kind: 'other' });
   }
 
-  if (ranges.length > 0) {
+  finalizeResidueKinds(protein.chains);
+
+  const hasProteinChain = protein.chains.some((c) => c.kind === 'protein');
+  if (!hasProteinChain) {
+    protein.provenance.ssSource = 'not-applicable';
+  } else if (ranges.length > 0) {
     protein.provenance.ssSource = 'records';
     for (const chain of protein.chains) {
       for (const res of chain.residues) {

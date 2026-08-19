@@ -37,21 +37,23 @@ export default function InfoPanel() {
                   <span style="color:#f2e9dc">{sel().resName} {sel().num}</span>
                   <span style="color:#8b7a65;font-size:10px">Chain</span>
                   <span style="color:#f2e9dc">{sel().chain}</span>
-                  <span style="color:#8b7a65;font-size:10px">Structure</span>
-                  <span style="color:#f2e9dc">
-                    {sel().ss}
-                    <Show when={state.provenance?.ssSource === 'estimated'}>
-                      <span style="color:#e8a83c;font-size:10px"> · estimated</span>
-                    </Show>
-                  </span>
-                  <span style="color:#8b7a65;font-size:10px">B-factor Cα</span>
+                  <Show when={sel().ss !== '—'}>
+                    <span style="color:#8b7a65;font-size:10px">Structure</span>
+                    <span style="color:#f2e9dc">
+                      {sel().ss}
+                      <Show when={state.provenance?.ssSource === 'estimated'}>
+                        <span style="color:#e8a83c;font-size:10px"> · estimated</span>
+                      </Show>
+                    </span>
+                  </Show>
+                  <span style="color:#8b7a65;font-size:10px">B-factor {sel().isNucleic ? 'P' : 'Cα'}</span>
                   <span style="color:#f2e9dc">
                     {sel().bFactor}
                     <Show when={sel().bFactor !== '—'}>
                       <span style="color:#8b7a65;font-size:10px"> Å²</span>
                     </Show>
                   </span>
-                  <span style="color:#8b7a65;font-size:10px">Position Cα</span>
+                  <span style="color:#8b7a65;font-size:10px">Position {sel().isNucleic ? 'P' : 'Cα'}</span>
                   <span style="color:#b6a692">({sel().x}, {sel().y}, {sel().z}) Å</span>
                 </div>
               </div>
@@ -59,7 +61,7 @@ export default function InfoPanel() {
               {/* backlog3 1.6: the SS row above reads as fact either way, so
                   the qualifier travels with it rather than being left to the
                   sidebar the reader may not be looking at. */}
-              <Show when={state.provenance?.ssSource === 'estimated'}>
+              <Show when={state.provenance?.ssSource === 'estimated' && !state.provenanceNotApplicable}>
                 <div style="font-family:'IBM Plex Mono',monospace;font-size:10px;line-height:1.5;color:#6d5d4a;text-wrap:pretty">
                   This file does not say where its helices and sheets are, so the viewer estimated them from the shape
                   of the chain.
@@ -132,9 +134,14 @@ export default function InfoPanel() {
               classList={{
                 'badge-warn': state.provenance!.ssSource === 'estimated',
                 'badge-ok': state.provenance!.ssSource === 'records',
+                'badge-muted': state.provenance!.ssSource === 'not-applicable',
               }}
             >
-              {state.provenance!.ssSource === 'estimated' ? 'shape estimated' : 'shape from file'}
+              {state.provenance!.ssSource === 'estimated'
+                ? 'shape estimated'
+                : state.provenance!.ssSource === 'not-applicable'
+                  ? 'no protein — ss n/a'
+                  : 'shape from file'}
             </span>
             <Show when={state.provenance!.elementsInferred > 0}>
               <span class="badge badge-warn">

@@ -30,9 +30,9 @@
       "radiusOfGyration": 68.5,
       "maxRadius": 115.38,
       "timing": {
-        "parseMs": 92,
-        "bondMs": 64,
-        "surfaceMs": 335
+        "parseMs": 81,
+        "bondMs": 61,
+        "surfaceMs": 307
       },
       "surface": {
         "triangles": 277988,
@@ -71,8 +71,8 @@
       "maxRadius": 76.1,
       "timing": {
         "parseMs": 16,
-        "bondMs": 18,
-        "surfaceMs": 197
+        "bondMs": 17,
+        "surfaceMs": 171
       },
       "surface": {
         "triangles": 114472,
@@ -112,7 +112,7 @@
       "timing": {
         "parseMs": 1,
         "bondMs": 1,
-        "surfaceMs": 65
+        "surfaceMs": 61
       },
       "surface": {
         "triangles": 33392,
@@ -151,8 +151,8 @@
       "maxRadius": 35.79,
       "timing": {
         "parseMs": 3,
-        "bondMs": 4,
-        "surfaceMs": 277
+        "bondMs": 3,
+        "surfaceMs": 245
       },
       "surface": {
         "triangles": 165020,
@@ -192,7 +192,7 @@
       "timing": {
         "parseMs": 0,
         "bondMs": 0,
-        "surfaceMs": 53
+        "surfaceMs": 48
       },
       "surface": {
         "triangles": 20440,
@@ -232,7 +232,7 @@
       "timing": {
         "parseMs": 3,
         "bondMs": 0,
-        "surfaceMs": 15
+        "surfaceMs": 14
       },
       "surface": {
         "triangles": 12140,
@@ -270,9 +270,9 @@
       "radiusOfGyration": 35.89,
       "maxRadius": 56.09,
       "timing": {
-        "parseMs": 8,
-        "bondMs": 6,
-        "surfaceMs": 154
+        "parseMs": 9,
+        "bondMs": 5,
+        "surfaceMs": 146
       },
       "surface": {
         "triangles": 104952,
@@ -310,9 +310,9 @@
       "radiusOfGyration": 35.23,
       "maxRadius": 55.93,
       "timing": {
-        "parseMs": 107,
-        "bondMs": 11,
-        "surfaceMs": 254
+        "parseMs": 114,
+        "bondMs": 10,
+        "surfaceMs": 247
       },
       "surface": {
         "triangles": 172160,
@@ -338,7 +338,7 @@
         "S": 0,
         "C": 24
       },
-      "ssSource": "estimated",
+      "ssSource": "not-applicable",
       "elementsInferred": 0,
       "elementsTotal": 566,
       "bFactor": {
@@ -352,7 +352,7 @@
       "timing": {
         "parseMs": 1,
         "bondMs": 1,
-        "surfaceMs": 46
+        "surfaceMs": 42
       },
       "surface": {
         "triangles": 32212,
@@ -378,7 +378,7 @@
         "S": 0,
         "C": 62
       },
-      "ssSource": "estimated",
+      "ssSource": "not-applicable",
       "elementsInferred": 0,
       "elementsTotal": 1821,
       "bFactor": {
@@ -391,8 +391,8 @@
       "maxRadius": 48.95,
       "timing": {
         "parseMs": 3,
-        "bondMs": 3,
-        "surfaceMs": 96
+        "bondMs": 4,
+        "surfaceMs": 106
       },
       "surface": {
         "triangles": 70472,

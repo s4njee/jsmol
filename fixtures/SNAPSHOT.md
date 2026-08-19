@@ -42,8 +42,8 @@ Both columns are the provenance record the parsers now carry (backlog3 1.6).
 | `1L2Y` | from file | 75% | 0% | 25% | 0 / 304 |
 | `12E8` | from file | 7% | 28% | 64% | 0 / 7,429 |
 | `10JV` | from file | 45% | 23% | 32% | 0 / 22,659 |
-| `1BNA` | **estimated** | 0% | 0% | 100% | 0 / 566 |
-| `1EHZ` | **estimated** | 0% | 0% | 100% | 0 / 1,821 |
+| `1BNA` | n/a | — | — | — | 0 / 566 |
+| `1EHZ` | n/a | — | — | — | 0 / 1,821 |
 
 ## Geometry and surface
 
@@ -74,16 +74,16 @@ moment to appear.
 
 | Structure | Parse | Bonds | Surface |
 |---|--:|--:|--:|
-| `1AON` | 92 ms | 64 ms | 335 ms |
-| `1PRC` | 16 ms | 18 ms | 197 ms |
-| `1UBQ` | 1 ms | 1 ms | 65 ms |
-| `4HHB` | 3 ms | 4 ms | 277 ms |
-| `1CRN` | 0 ms | 0 ms | 53 ms |
-| `1L2Y` | 3 ms | 0 ms | 15 ms |
-| `12E8` | 8 ms | 6 ms | 154 ms |
-| `10JV` | 107 ms | 11 ms | 254 ms |
-| `1BNA` | 1 ms | 1 ms | 46 ms |
-| `1EHZ` | 3 ms | 3 ms | 96 ms |
+| `1AON` | 81 ms | 61 ms | 307 ms |
+| `1PRC` | 16 ms | 17 ms | 171 ms |
+| `1UBQ` | 1 ms | 1 ms | 61 ms |
+| `4HHB` | 3 ms | 3 ms | 245 ms |
+| `1CRN` | 0 ms | 0 ms | 48 ms |
+| `1L2Y` | 3 ms | 0 ms | 14 ms |
+| `12E8` | 9 ms | 5 ms | 146 ms |
+| `10JV` | 114 ms | 10 ms | 247 ms |
+| `1BNA` | 1 ms | 1 ms | 42 ms |
+| `1EHZ` | 3 ms | 4 ms | 106 ms |
 
 ## Known-bad entries
 
