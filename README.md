@@ -15,7 +15,8 @@ Load any PDB structure by ID (fetched live from RCSB) or drop a local
   (instanced atoms + distance-based bonds). Ligand/hetero atoms render as an
   always-on ball-and-stick overlay.
 - **Color schemes** — Secondary structure, per-chain, rainbow N→C, element.
-- **Interaction** — orbit/zoom, hover a residue for a projected label + card,
+- **Interaction** — trackball rotation (unbounded in every direction, like
+  PyMOL/ChimeraX) and zoom, hover a residue for a projected label + card,
   click to pin a selection (name, chain, secondary structure, B-factor,
   coordinates).
 - **Metadata** — molecule name, method, resolution, deposition date, per-chain

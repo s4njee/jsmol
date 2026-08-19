@@ -8,10 +8,10 @@
  * ViewerCallbacks; the class talks to the store through the same callbacks.
  */
 import * as THREE from 'three';
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { TrackballControls } from 'three/examples/jsm/controls/TrackballControls.js';
 import { SVGRenderer } from 'three/examples/jsm/renderers/SVGRenderer.js';
 import { FxComposer } from './postfx.js';
-import { BlendFunction, EffectComposer, EffectPass, NormalPass, RenderPass, SMAAEffect, SSAOEffect } from 'postprocessing';
+import { EffectComposer, EffectPass, RenderPass, SMAAEffect } from 'postprocessing';
 import { buildCartoon } from './cartoon.js';
 import { computeBonds, buildBondMesh } from './bonds.js';
 import { buildContourMesh } from './density.js';
@@ -81,7 +81,7 @@ export class ProteinViewer {
   private camera!: THREE.PerspectiveCamera | THREE.OrthographicCamera;
   private perspCamera!: THREE.PerspectiveCamera;
   private orthoCamera?: THREE.OrthographicCamera;
-  private controls!: OrbitControls;
+  private controls!: TrackballControls;
   private ro?: ResizeObserver;
   private fx?: FxComposer;
 
@@ -556,6 +556,10 @@ export class ProteinViewer {
       const h = host.clientHeight;
       if (!w || !h) return;
       renderer.setSize(w, h);
+      // Unlike OrbitControls, a trackball caches the element's position and
+      // size to map pointer movement onto the sphere — stale values make
+      // rotation drift off-centre after any resize.
+      this.controls?.handleResize();
       this.perspCamera.aspect = w / h;
       this.perspCamera.updateProjectionMatrix();
       this.resizeOrtho(w, h);
@@ -573,15 +577,40 @@ export class ProteinViewer {
   /* ------------------------------------------------- figure mode (3.1) */
 
   /**
-   * OrbitControls binds to one camera for life, so swapping cameras means
-   * rebuilding them. Factored out because both the initial setup and every
-   * figure-mode toggle need exactly this.
+   * Trackball rather than orbit.
+   *
+   * OrbitControls pins the camera's up vector to +Y, which is what gives it a
+   * stable horizon — and what clamps vertical dragging to a half turn
+   * (minPolarAngle 0 to maxPolarAngle PI). Horizontal dragging spins freely,
+   * so the model appears to rotate 360 degrees one way and stop dead at 180 the
+   * other. Raising those limits does not help: past the pole the up vector
+   * inverts and the view flips.
+   *
+   * A trackball has no up vector to preserve, so rotation is unbounded in every
+   * direction — which is how PyMOL and ChimeraX both behave, and what anyone
+   * used to a molecular viewer expects. The axis gizmo in the corner is what
+   * replaces the fixed horizon as the orientation cue.
+   *
+   * Controls bind to one camera for life, so swapping cameras means rebuilding
+   * them; both the initial setup and every figure-mode toggle need exactly this.
    */
-  private makeControls(camera: THREE.Camera): OrbitControls {
-    const controls = new OrbitControls(camera, this.renderer.domElement);
-    controls.enableDamping = true;
-    controls.dampingFactor = 0.08;
-    controls.rotateSpeed = 0.7;
+  private makeControls(camera: THREE.Camera): TrackballControls {
+    // Constructed detached, then connected from the render loop once the canvas
+    // is really in the page — see connectControls(). TrackballControls measures its element in the constructor
+    // (getBoundingClientRect plus ownerDocument.documentElement), and Solid's
+    // ref callback fires while the node still belongs to the inert template
+    // document — which has no documentElement, so measuring there throws.
+    // OrbitControls never measured anything up front, which is why this only
+    // showed up on the swap. `domElement = null` is the library's own supported
+    // way to defer: the constructor skips both connect() and handleResize().
+    const controls = new TrackballControls(camera, null);
+    controls.rotateSpeed = 2.2;
+    controls.zoomSpeed = 1.0;
+    controls.panSpeed = 0.6;
+    // Inertia, so a flick keeps turning briefly instead of stopping dead. This
+    // is the trackball equivalent of the orbit damping it replaces.
+    controls.staticMoving = false;
+    controls.dynamicDampingFactor = 0.15;
     controls.addEventListener('start', () => {
       this.dragging = true;
     });
@@ -589,6 +618,25 @@ export class ProteinViewer {
       this.dragging = false;
     });
     return controls;
+  }
+
+  /**
+   * Attach the trackball to the canvas once the canvas is actually in the page.
+   *
+   * Deferred because TrackballControls measures its element as it connects, and
+   * Solid's ref callback fires while the node still belongs to the inert
+   * template document — which has no documentElement, so measuring there throws
+   * outright. Driven from the render loop rather than a one-shot callback so it
+   * cannot be missed, and so a camera swap (which rebuilds the controls) picks
+   * itself up on the very next frame.
+   */
+  private connectControls(): void {
+    const c = this.controls;
+    if (!c || c.domElement) return;
+    const el = this.renderer.domElement;
+    if (!el.isConnected || !el.ownerDocument.documentElement) return;
+    c.connect(el);
+    c.handleResize();
   }
 
   /** Half-height of the view at the orbit target, in world units. */
@@ -634,7 +682,6 @@ export class ProteinViewer {
   /** Apply a figure-mode configuration. Cheap to call repeatedly. */
   applyFigure(cfg: FigureConfig): void {
     const wasOn = this.figure.on;
-    const aoChanged = cfg.ao !== this.figure.ao;
     const bgChanged = cfg.background !== this.figure.background;
     this.figure = { ...cfg };
 
@@ -642,7 +689,7 @@ export class ProteinViewer {
       this.swapCamera(cfg.on);
       this.renderer.toneMapping = cfg.on ? THREE.NeutralToneMapping : THREE.ACESFilmicToneMapping;
     }
-    if (cfg.on && (!this.figureComposer || aoChanged || cfg.on !== wasOn)) {
+    if (cfg.on && (!this.figureComposer || cfg.on !== wasOn)) {
       this.buildFigureComposer();
     }
     if (!cfg.on) this.disposeFigureComposer();
@@ -709,33 +756,29 @@ export class ProteinViewer {
     const composer = new EffectComposer(this.renderer);
     composer.addPass(new RenderPass(this.scene, this.camera));
 
-    const effects = [];
-    if (this.figure.ao !== false) {
-      const normalPass = new NormalPass(this.scene, this.camera);
-      composer.addPass(normalPass);
-      const ssao = new SSAOEffect(this.camera, normalPass.texture, {
-        blendFunction: BlendFunction.MULTIPLY,
-        samples: 16,
-        rings: 4,
-        radius: 12.0,
-        intensity: 1.6,
-        luminanceInfluence: 0.65,
-        bias: 0.025,
-      });
-      effects.push(ssao);
-    }
     // Antialiasing is the one post-process a figure genuinely wants: it removes
     // the stair-stepping along every silhouette, which is the most obvious
     // giveaway that an image came off a screen rather than out of a renderer.
-    effects.push(new SMAAEffect());
-    composer.addPass(new EffectPass(this.camera, ...effects));
+    //
+    // There is deliberately no ambient-occlusion pass here. One was wired up
+    // twice against `postprocessing`'s SSAOEffect and measured both times: with
+    // the control flipped on and off, on a molecular surface with deep clefts,
+    // the rendered image differed by at most 2/255 with zero pixels changing by
+    // more than 2 — i.e. nothing anyone could see. Two traps are worth knowing
+    // before trying again: `radius` is a fraction of the render resolution
+    // (documented range [1e-6, 1]), not a world distance, and the occlusion
+    // cutoffs are normalised depth between the camera's near and far planes,
+    // which this viewer derives from the structure radius — so the defaults
+    // work out to well under an angstrom. Fixing both still produced nothing.
+    // The depth cue in figure mode comes from the sky/ground light rig instead
+    // (see applyLights). Backlog3 3.15 stays open.
+    composer.addPass(new EffectPass(this.camera, new SMAAEffect()));
     composer.setSize(this.host.clientWidth || 800, this.host.clientHeight || 600);
     this.figureComposer = composer;
   }
 
   private disposeFigureComposer(): void {
-    // dispose() walks the passes, which is what actually frees the normal and
-    // depth buffers the AO pass allocated.
+    // dispose() walks the passes, freeing their render targets.
     this.figureComposer?.dispose();
     this.figureComposer = undefined;
   }
@@ -1478,6 +1521,7 @@ export class ProteinViewer {
     const dt = Math.min((now - this.last) / 1000, 0.25);
     this.last = now;
 
+    this.connectControls();
     this.controls.update();
 
     // Advance the water simulation's rendering (instance matrices from the

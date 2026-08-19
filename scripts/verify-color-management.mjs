@@ -98,6 +98,22 @@ const evalJs = async (expr) => {
   return res.result?.result?.value ?? res.result?.value ?? res.result;
 };
 
+/*
+ * The sidebar keeps everything except the core controls in collapsed panels,
+ * and a collapsed panel's contents are not in the DOM at all. Every script
+ * below reaches for buttons that live inside one, so expand them all first.
+ */
+const openAllPanels = () =>
+  evalJs(`(() => {
+    const heads = [...document.querySelectorAll('.panel-head')];
+    heads.forEach((b) => { if (b.getAttribute('aria-expanded') === 'false') b.click(); });
+    document.querySelectorAll('details').forEach((d) => { d.open = true; });
+    return heads.length;
+  })()`);
+await openAllPanels();
+await sleep(300);
+
+
 console.log('--- Testing Color Management in Three.js ---');
 const colorManagement = await evalJs(`(async () => {
   const { bfactorColor } = await import('/src/lib/colors.ts');

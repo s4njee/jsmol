@@ -56,8 +56,6 @@ export interface FigureConfig {
   on: boolean;
   /** Background colour, hex. Light for print, but the user picks. */
   background: string;
-  /** Ambient occlusion (crease shading) in figure mode. */
-  ao?: boolean;
 }
 
 /**

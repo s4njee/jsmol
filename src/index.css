@@ -494,3 +494,138 @@ input[type='range'] {
 .figure-mode [data-chrome] {
   display: none !important;
 }
+
+/* ---------------------------------------------------------------------------
+   Collapsible sidebar panels. Everything except the core controls is closed by
+   default; the header keeps reporting while closed so the panel does not have
+   to be opened just to check a status.
+   --------------------------------------------------------------------------- */
+
+.panel {
+  border: 1px solid var(--panel-border);
+  border-radius: 7px;
+  background: var(--card-alt);
+  overflow: hidden;
+}
+.panel.is-open {
+  border-color: var(--card-border);
+  background: transparent;
+}
+.panel.is-active .panel-title {
+  color: var(--accent);
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 0.12s ease;
+}
+.panel-head:hover {
+  background: var(--btn-dark);
+}
+.panel-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.panel.is-open .panel-title {
+  color: var(--muted);
+}
+.panel-hint {
+  flex: none;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9.5px;
+  color: var(--faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 96px;
+}
+.panel.is-active .panel-hint {
+  color: var(--accent);
+}
+.panel-chevron {
+  flex: none;
+  width: 10px;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1;
+  color: var(--faint);
+}
+.panel-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 2px 12px 13px;
+}
+
+/* Core controls sit outside any panel and stay flush with the pane. */
+.core {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.core-label {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+/* select styled as the app's field, with room for the arrow */
+select.field {
+  appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--dim) 50%),
+    linear-gradient(135deg, var(--dim) 50%, transparent 50%);
+  background-position:
+    calc(100% - 15px) calc(1em + 1px),
+    calc(100% - 10px) calc(1em + 1px);
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+  padding-right: 30px;
+  cursor: pointer;
+}
+
+/* ---------------------------------------------------------------------------
+   Scrolling side panes.
+
+   `overflow-y: auto` on a flex item is not enough on its own: a flex item's
+   default `min-height: auto` refuses to shrink below its content, so the pane
+   grows to fit instead of scrolling and the overflow is simply clipped by the
+   layout above it. Pinning the height to the flex line and setting min-height
+   to 0 is what actually makes the scrollbar appear.
+   --------------------------------------------------------------------------- */
+.pane {
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  /* Don't hand the scroll on to the page when the pane hits its end. */
+  overscroll-behavior: contain;
+}
+
+/*
+ * The pane is itself a flex column, and flex children shrink by default. With
+ * more content than height, the panels were being squeezed — headers clipped to
+ * a few pixels — instead of overflowing, so the scrollbar never appeared and
+ * there was nothing to scroll. Pinning every direct child to its natural height
+ * is what forces the overflow that `overflow-y: auto` then scrolls.
+ */
+.pane > * {
+  flex-shrink: 0;
+}

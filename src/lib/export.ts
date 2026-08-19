@@ -239,7 +239,10 @@ export function generateFigureCaption(state: AppState): string {
 
   // Projection and lighting
   const projText = state.figure.on
-    ? `Rendered in orthographic projection with physically-based matte materials (roughness: 0.85, metalness: 0.0), dual-hemisphere gradient lighting, and screen-space ambient occlusion (SSAO) crease shading.`
+    // No ambient-occlusion clause: the SSAO pass was measured to change the
+    // rendered image by at most 2/255 and was removed. A methods sentence is
+    // the last place to describe a pass that is not running (backlog3 1.1).
+    ? `Rendered in orthographic projection with physically-based matte materials (roughness: 0.85, metalness: 0.0), a neutral sky/ground lighting rig, and subpixel antialiasing (SMAA); no post-processing effects were applied.`
     : `Rendered in perspective projection with real-time post-processing shaders and ambient/key lighting rig.`;
 
   const sentences: string[] = [

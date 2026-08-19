@@ -2,10 +2,9 @@
  * scripts/verify-figure.mjs — headless-Chrome verification for Figure Mode (3.3)
  * Tests:
  * 1. Default load
- * 2. Switch to Figure Mode (white background, orthographic, matte PBR materials, AO + SMAA)
- * 3. Toggle AO off/on
+ * 2. Switch to Figure Mode (white background, orthographic, matte PBR materials, SMAA)
  * 4. Switch backgrounds (white, warm paper, black)
- * 5. Surface representation in figure mode with AO
+ * 5. Surface representation in figure mode
  * 6. Capture screenshots in scripts/out/
  */
 import { spawn } from 'node:child_process';
@@ -106,6 +105,22 @@ const evalJs = async (expr) => {
   return result.result?.value;
 };
 
+/*
+ * The sidebar keeps everything except the core controls in collapsed panels,
+ * and a collapsed panel's contents are not in the DOM at all. Every script
+ * below reaches for buttons that live inside one, so expand them all first.
+ */
+const openAllPanels = () =>
+  evalJs(`(() => {
+    const heads = [...document.querySelectorAll('.panel-head')];
+    heads.forEach((b) => { if (b.getAttribute('aria-expanded') === 'false') b.click(); });
+    document.querySelectorAll('details').forEach((d) => { d.open = true; });
+    return heads.length;
+  })()`);
+await openAllPanels();
+await sleep(300);
+
+
 console.log('--- Initial screen mode ---');
 await shot('fig-01-screen-mode.png');
 
@@ -117,27 +132,12 @@ await evalJs(`(() => {
 await sleep(1500);
 
 console.log('Figure mode active:', await evalJs(`document.querySelector('.figure-mode') !== null`));
-console.log('AO button text:', await evalJs(`(() => {
+console.log('Figure panel text:', await evalJs(`(() => {
   const sec = [...document.querySelectorAll('section')].find(s => s.textContent.includes('Figure mode'));
   return sec?.textContent;
 })()`));
 
-await shot('fig-02-figure-mode-ao-on.png');
-
-console.log('--- Toggle AO off ---');
-await evalJs(`(() => {
-  const btn = [...document.querySelectorAll('button')].find(b => b.textContent.includes('On (crease shading)'));
-  btn?.click();
-})()`);
-await sleep(1000);
-await shot('fig-03-figure-mode-ao-off.png');
-
-console.log('--- Toggle AO on ---');
-await evalJs(`(() => {
-  const btn = [...document.querySelectorAll('button')].find(b => b.textContent === 'Off');
-  btn?.click();
-})()`);
-await sleep(1000);
+await shot('fig-02-figure-mode.png');
 
 console.log('--- Switch to Warm Paper background ---');
 await evalJs(`(() => {

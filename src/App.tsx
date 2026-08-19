@@ -16,7 +16,7 @@ export default function App() {
 
   return (
     <div
-      style="height:100vh;width:100%;display:flex;background:var(--dc-bg);color:var(--fg);font-family:'Space Grotesk',system-ui,sans-serif;overflow:hidden"
+      style="height:100vh;max-height:100vh;width:100%;display:flex;align-items:stretch;background:var(--dc-bg);color:var(--fg);font-family:'Space Grotesk',system-ui,sans-serif;overflow:hidden"
     >
       <Sidebar />
       <Canvas />

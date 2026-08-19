@@ -1,19 +1,24 @@
 /*
- * Sidebar — the left control pane: structure loader (PDB ID + local file),
- * representation / color pickers, color legend, post-FX readout and a footer
- * hint. Mirrors the A* reference panels.
+ * Sidebar — the left control pane.
  *
- * Every control that drives a derived quantity carries its method note and its
- * provenance next to it (backlog3 §1): a number on screen is a claim, and the
- * qualifier has to travel with the claim rather than living in a source
- * comment nobody reads.
+ * Layout rule: the three things you change constantly — which structure, how
+ * it is drawn, how it is coloured — are always visible at the top as plain
+ * dropdowns. Everything else lives in a collapsed Panel, closed by default,
+ * with a hint on its header so a shut panel still reports its state.
+ *
+ * Every control that drives a derived quantity still carries its provenance
+ * (backlog3 §1) — a number on screen is a claim, and the qualifier travels
+ * with the claim. But the long-form version of that qualifier now lives inside
+ * the "How this is worked out" disclosures rather than standing open on the
+ * page, which is what made the pane unreadable.
  */
 import { createSignal, onCleanup } from 'solid-js';
 import { For, Show } from 'solid-js';
 import MethodNote from './MethodNote';
+import Panel from './Panel';
 import Rdf from './Rdf';
 import { T_REF, T_MELT, bindScale } from '../lib/solvation/calibration';
-import type { ColorMode } from '../lib/types';
+import type { ColorMode, Representation } from '../lib/types';
 import { CORPUS, corpusEntry } from '../lib/corpus';
 import {
   state,
@@ -33,7 +38,6 @@ import {
   setWaterScale,
   setFigureOn,
   setFigureBackground,
-  setFigureAo,
   FIGURE_BACKGROUNDS,
   setExportPreset,
   setExportTransparent,
@@ -68,24 +72,23 @@ const COLOR_MODES = [
 ] as const;
 
 /*
- * What the colour actually encodes, and in what units (backlog3 1.2). The
- * legend is a column of swatches with no axis and no dimension, so a B-factor
- * ramp and a dimensionless hydropathy scale look like the same kind of claim.
- * These say which is which. Modes whose legend is already self-describing
- * (chain, element) are deliberately absent.
+ * What the colour actually encodes, and in what units (backlog3 1.2). A column
+ * of swatches makes a dimensioned quantity and a categorical one look like the
+ * same kind of claim; this says which is which. Modes whose legend already
+ * describes itself (chain, element) are deliberately absent.
  */
 const LEGEND_UNITS: Partial<Record<ColorMode, string>> = {
   ss: 'Colour marks the shape each part of the chain folds into — no numbers involved.',
   rainbow: 'Colour follows position along the chain, from the start of the protein to the end.',
   bfactor:
-    'How much each atom wobbles or is blurred in the experiment, measured in Å². Red is the most blurred part of THIS structure and blue the least — the scale resets for every structure, so colours cannot be compared between them.',
+    'How much each atom wobbles or is blurred in the experiment, in Å². Red is the most blurred part of THIS structure and blue the least — the scale resets for every structure, so colours cannot be compared between them.',
   hydrophobicity: 'Colour marks the chemical family of each amino acid — no numbers involved.',
   charge: 'Electrical charge on each side chain under normal conditions: positive, negative or neutral.',
   hydropathy:
-    'How strongly each amino acid avoids water, on a standard scale running from −4.5 (loves water) to +4.5 (avoids it).',
+    'How strongly each amino acid avoids water, on a standard scale from −4.5 (loves water) to +4.5 (avoids it).',
 };
 
-/* Temperature slider bounds — the calibration band below has to agree with the
+/* Temperature slider bounds — the calibration band has to agree with the
    input's own min/max, so both read these. */
 const TEMP_MIN = 20;
 const TEMP_MAX = 1200;
@@ -119,8 +122,7 @@ export default function Sidebar() {
   /* --- backlog3 1.3: g(r) is normalised against bulk water density, so it
      only means something if the box actually holds bulk water. A second shell
      that never formed while the first is full is the clean signal that it does
-     not: 1B7T at 1200 waters gives 821 first / 8 second, 1UBQ gives 581 / 486.
-     --- */
+     not. --- */
   const underSolvated = (): boolean => {
     const r = state.solvationReadout;
     if (!r || r.firstShell < 50) return false;
@@ -145,29 +147,41 @@ export default function Sidebar() {
   const hasHet = (): boolean =>
     !!state.protein?.hetAtoms.some((a) => a.resName !== 'HOH' && a.resName !== 'WAT');
 
+  /* Header hints, so a closed panel still reports what is going on inside it. */
+  const densityHint = (): string => {
+    if (state.densityLoading) return 'loading…';
+    if (!state.densityMaps) return 'none';
+    return state.densityShow ? `${state.densityLevel.toFixed(1)} σ` : 'available';
+  };
+
+  /* One place to collect the "this was guessed" flags for the current view, so
+     the core controls can show a single compact row instead of three blocks. */
+  const flags = (): string[] => {
+    const out: string[] = [];
+    if (ssEstimated()) out.push('helices estimated');
+    if (inferredElements() > 0) out.push(`${inferredElements().toLocaleString()} elements guessed`);
+    if (state.representation === 'ballstick' || hasHet()) out.push('bonds from distance');
+    if (state.representation === 'surface' && state.surfaceInfo && state.surfaceInfo.spacing > 1) {
+      out.push(`coarse grid ${state.surfaceInfo.spacing.toFixed(2)} Å`);
+    }
+    return out;
+  };
+
   return (
     <aside
-      style="width:316px;flex:none;border-right:1px solid #291f17;padding:26px 22px;display:flex;flex-direction:column;gap:26px;overflow-y:auto"
+      class="pane"
+      style="width:316px;flex:none;border-right:1px solid #291f17;padding:22px 18px;display:flex;flex-direction:column;gap:16px"
     >
-      {/* Title block */}
-      <div style="display:flex;flex-direction:column;gap:7px">
-        <div class="label" style="letter-spacing:0.18em;color:#8b7a65">Molecular structures in 3D</div>
-        <div style="font-size:25px;font-weight:700;letter-spacing:-0.02em;line-height:1.1">The Protein Viewer</div>
-        <div style="font-size:13px;line-height:1.55;color:#b6a692;text-wrap:pretty">
-          PyMOL-style rendering of macromolecules from the Protein Data Bank. Load a structure by ID, then switch
-          representations and color schemes.
-        </div>
+      {/* Title */}
+      <div style="display:flex;flex-direction:column;gap:4px">
+        <div class="label" style="letter-spacing:0.18em">Molecular structures in 3D</div>
+        <div style="font-size:23px;font-weight:700;letter-spacing:-0.02em;line-height:1.1">The Protein Viewer</div>
       </div>
 
-      {/* Structure */}
-      <section style="display:flex;flex-direction:column;gap:10px">
-        <div class="label">Structure</div>
+      {/* ---------------------------------------------------------------- core */}
 
-        {/* backlog3 2.1: the ten structures the viewer is regression-tested
-            against, offered as a starting point. Everything here has recorded
-            numbers behind it in fixtures/SNAPSHOT.md — including the three that
-            the viewer currently handles badly, which are in the list on
-            purpose. */}
+      <div class="core">
+        <div class="core-label">Structure</div>
         <select
           class="field"
           value={corpusEntry(state.id) ? state.id.toUpperCase() : ''}
@@ -176,26 +190,130 @@ export default function Sidebar() {
             if (id) void loadById(id);
           }}
         >
-          <option value="">Pick a structure to look at…</option>
-          <For each={CORPUS}>
-            {(c) => (
-              <option value={c.id}>
-                {c.name} · {c.id}
-              </option>
-            )}
-          </For>
+          <option value="">{state.id ? `${state.id} (not in the list)` : 'Pick a structure…'}</option>
+          <For each={CORPUS}>{(c) => <option value={c.id}>{c.name} · {c.id}</option>}</For>
         </select>
+        <Show when={corpusEntry(state.id)?.caveat}>
+          {(caveat) => <div class="calib-note" style="color:#e8a83c">{caveat()}</div>}
+        </Show>
+      </div>
+
+      <div class="core">
+        <div class="core-label">Draw as</div>
+        <select
+          class="field"
+          value={state.representation}
+          onChange={(e) => setRepresentation(e.currentTarget.value as Representation)}
+        >
+          <For each={REPS}>{(o) => <option value={o.id}>{o.name} — {o.note}</option>}</For>
+        </select>
+      </div>
+
+      <div class="core">
+        <div class="core-label">Colour by</div>
+        <select
+          class="field"
+          value={state.colorMode}
+          onChange={(e) => setColorMode(e.currentTarget.value as ColorMode)}
+        >
+          <For each={COLOR_MODES}>{(o) => <option value={o.id}>{o.name} — {o.note}</option>}</For>
+        </select>
+
+        <Show when={state.legend.length > 0}>
+          <div style="display:grid;grid-template-columns:auto 1fr;gap:6px 9px;align-items:center;font-size:11.5px;color:#b6a692;margin-top:2px">
+            <For each={state.legend}>
+              {(l) => (
+                <>
+                  <span class="swatch" style={{ background: l.color }}></span>
+                  <span>{l.label}</span>
+                </>
+              )}
+            </For>
+          </div>
+        </Show>
+      </div>
+
+      {/* One compact row for everything the viewer had to guess about this
+          view. The detail behind each flag is in "What you're looking at". */}
+      <Show when={flags().length > 0}>
+        <div style="display:flex;flex-wrap:wrap;gap:5px">
+          <For each={flags()}>{(f) => <span class="badge badge-warn">{f}</span>}</For>
+        </div>
+      </Show>
+
+      {/* ------------------------------------------------------------- panels */}
+
+      <Panel title="About this view" hint={corpusEntry(state.id)?.name ?? state.id}>
         <Show when={corpusEntry(state.id)}>
-          {(c) => (
-            <>
-              <div style="font-size:11px;line-height:1.55;color:#b6a692;text-wrap:pretty">{c().why}</div>
-              <Show when={c().caveat}>
-                <div class="calib-note" style="color:#e8a83c">{c().caveat}</div>
-              </Show>
-            </>
-          )}
+          {(c) => <div style="font-size:11.5px;line-height:1.55;color:#b6a692;text-wrap:pretty">{c().why}</div>}
         </Show>
 
+        <Show when={LEGEND_UNITS[state.colorMode]}>
+          <div class="calib-note">{LEGEND_UNITS[state.colorMode]}</div>
+        </Show>
+
+        {/* Secondary structure: the file's own assignment, or our guess. */}
+        <Show when={state.provenance}>
+          <div style="display:flex;flex-wrap:wrap;gap:5px">
+            <span class="badge" classList={{ 'badge-warn': ssEstimated(), 'badge-ok': !ssEstimated() }}>
+              {ssEstimated() ? 'helices and sheets: estimated' : 'helices and sheets: from the file'}
+            </span>
+            <span class="badge" classList={{ 'badge-warn': inferredElements() > 0, 'badge-ok': inferredElements() === 0 }}>
+              {inferredElements() > 0
+                ? `${inferredElements().toLocaleString()} atoms: element guessed`
+                : 'every element stated'}
+            </span>
+          </div>
+        </Show>
+
+        <MethodNote
+          id="ss"
+          params={[
+            ssEstimated()
+              ? 'this structure: estimated, because the file does not say'
+              : 'this structure: taken straight from the file',
+          ]}
+        />
+        <Show when={inferredElements() > 0}>
+          <MethodNote
+            id="element"
+            params={[
+              `this structure: ${inferredElements().toLocaleString()} of ${(state.provenance?.elementsTotal ?? 0).toLocaleString()} atoms had to be guessed from their name`,
+            ]}
+          />
+        </Show>
+        <Show when={state.representation === 'ballstick' || hasHet()}>
+          <MethodNote id="bonds" />
+        </Show>
+        <Show when={state.representation === 'surface'}>
+          <Show when={state.surfaceInfo}>
+            {(info) => (
+              <div style="display:flex;flex-wrap:wrap;gap:5px">
+                <span class="badge" classList={{ 'badge-warn': info().spacing > 1 }}>
+                  measured every {info().spacing.toFixed(2)} Å
+                </span>
+                <span class="badge">{info().triangles.toLocaleString()} triangles</span>
+                <Show when={info().truncated}>
+                  <span class="badge badge-warn">incomplete</span>
+                </Show>
+              </div>
+            )}
+          </Show>
+          <MethodNote
+            id="surface"
+            params={
+              state.surfaceInfo
+                ? [
+                    `this structure: sampled every ${state.surfaceInfo.spacing.toFixed(2)} Å, ${state.surfaceInfo.gridSide} points across`,
+                    `${state.surfaceInfo.triangles.toLocaleString()} triangles, drawn in ${state.surfaceInfo.ms} ms`,
+                  ]
+                : []
+            }
+          />
+        </Show>
+      </Panel>
+
+      <Panel title="Load structure">
         <div style="display:flex;gap:8px">
           <input
             class="field"
@@ -211,21 +329,11 @@ export default function Sidebar() {
             Load
           </button>
         </div>
-        <button class="btn btn-ghost" style="width:100%" onClick={() => void copyLink()}>
-          {copied() ? 'Link copied ✓' : 'Copy shareable link'}
-        </button>
-        <div style="font-size:10.5px;line-height:1.5;color:#6d5d4a">
-          The URL mirrors the current view — paste it to share or file a bug report.
-        </div>
-      </section>
 
-      {/* Search RCSB by name */}
-      <section style="display:flex;flex-direction:column;gap:10px">
-        <div class="label">Search RCSB</div>
         <div style="display:flex;gap:8px">
           <input
             class="field"
-            placeholder="e.g. hemoglobin"
+            placeholder="or search: hemoglobin"
             value={search()}
             onInput={(e) => setSearch(e.currentTarget.value)}
             onKeyDown={(e) => {
@@ -240,199 +348,29 @@ export default function Sidebar() {
         <Show when={state.searching}>
           <div style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:#6d5d4a">Searching…</div>
         </Show>
-        <div style="display:flex;flex-direction:column;gap:5px">
-          <For each={state.searchResults}>
-            {(h) => (
-              <button
-                class="btn btn-ghost"
-                style="display:flex;align-items:center;gap:8px;text-align:left;padding:8px 10px;width:100%;font-size:11px"
-                onClick={() => void loadById(h.id)}
-              >
-                <span style="color:#e8a83c;font-weight:600">{h.id}</span>
-                <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#b6a692">
-                  {h.title || '—'}
-                </span>
-                <span style="color:#6d5d4a">{h.resolution || ''}</span>
-              </button>
-            )}
-          </For>
-        </div>
-        <Show when={!state.searching && state.searchResults.length === 0}>
-          <div style="font-size:10.5px;line-height:1.5;color:#6d5d4a">
-            Search by name — most people know "hemoglobin", not "4HHB".
-          </div>
-        </Show>
-      </section>
+        <For each={state.searchResults}>
+          {(h) => (
+            <button
+              class="btn btn-ghost"
+              style="display:flex;align-items:center;gap:8px;text-align:left;padding:7px 9px;width:100%;font-size:11px"
+              onClick={() => void loadById(h.id)}
+            >
+              <span style="color:#e8a83c;font-weight:600">{h.id}</span>
+              <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#b6a692">
+                {h.title || '—'}
+              </span>
+              <span style="color:#6d5d4a">{h.resolution || ''}</span>
+            </button>
+          )}
+        </For>
 
-      {/* Representation */}
-      <section style="display:flex;flex-direction:column;gap:10px">
-        <div class="label">Representation</div>
-        <div style="display:flex;flex-direction:column;gap:6px">
-          <For each={REPS}>
-            {(o) => (
-              <button
-                class="option"
-                classList={{ 'is-selected': state.representation === o.id }}
-                onClick={() => setRepresentation(o.id)}
-              >
-                <span style="font-weight:600">{o.name}</span>
-                <span class="note">{o.note}</span>
-              </button>
-            )}
-          </For>
-        </div>
+        <button class="btn btn-ghost" style="width:100%" onClick={() => void copyLink()}>
+          {copied() ? 'Link copied ✓' : 'Copy shareable link'}
+        </button>
+        <div class="calib-note">The URL mirrors the current view — paste it to share or to file a bug report.</div>
+      </Panel>
 
-        {/* backlog3 1.7: the surface grid is capped for memory, so its spacing
-            depends on how big the structure is. Say which one is on screen —
-            detail finer than the spacing is an artefact of the marcher. */}
-        <Show when={state.representation === 'surface'}>
-          <Show when={state.surfaceInfo} fallback={<div class="calib-note">Building the surface…</div>}>
-            {(info) => (
-              <>
-                <div style="display:flex;flex-wrap:wrap;gap:6px">
-                  <span class="badge" classList={{ 'badge-warn': info().spacing > 1 }}>
-                    measured every {info().spacing.toFixed(2)} Å
-                  </span>
-                  <span class="badge">{info().triangles.toLocaleString()} triangles</span>
-                  <Show when={info().truncated}>
-                    <span class="badge badge-warn">incomplete</span>
-                  </Show>
-                </div>
-                <div class="calib-note">
-                  {info().spacing > 1
-                    ? `This structure was too big to measure finely, so the surface was sampled only every ${info().spacing.toFixed(2)} Å — quite coarse. Anything narrower than that has been smoothed away, and small pockets will have closed over entirely.`
-                    : `The surface was sampled every ${info().spacing.toFixed(2)} Å. Anything narrower than that has been smoothed away.`}
-                </div>
-              </>
-            )}
-          </Show>
-          <MethodNote
-            id="surface"
-            params={
-              state.surfaceInfo
-                ? [
-                    `this structure: sampled every ${state.surfaceInfo.spacing.toFixed(2)} Å, ${state.surfaceInfo.gridSide} points across`,
-                    `${state.surfaceInfo.triangles.toLocaleString()} triangles, drawn in ${state.surfaceInfo.ms} ms`,
-                  ]
-                : []
-            }
-          />
-        </Show>
-
-        {/* backlog3 1.6: bonds are a distance rule wherever they are drawn —
-            ball & stick, and the ligand overlay, which is always on. */}
-        <Show when={state.representation === 'ballstick' || hasHet()}>
-          <div style="display:flex;flex-wrap:wrap;gap:6px">
-            <span class="badge badge-warn">bonds guessed from distance</span>
-            <Show when={state.representation !== 'ballstick'}>
-              <span class="badge">applies to the ligands shown</span>
-            </Show>
-          </div>
-          <div class="calib-note">
-            Atoms are joined if they are close together, with no chemistry behind it. Disulfide bridges are just too
-            long to make the cut and are missing, and atoms that merely sit close can end up joined.
-          </div>
-          <MethodNote id="bonds" />
-        </Show>
-      </section>
-
-      {/* Color */}
-      <section style="display:flex;flex-direction:column;gap:10px">
-        <div class="label">Color by</div>
-        <div style="display:flex;flex-direction:column;gap:6px">
-          <For each={COLOR_MODES}>
-            {(o) => (
-              <button
-                class="option"
-                classList={{ 'is-selected': state.colorMode === o.id }}
-                onClick={() => setColorMode(o.id)}
-              >
-                <span style="font-weight:600">{o.name}</span>
-                <span class="note">{o.note}</span>
-              </button>
-            )}
-          </For>
-        </div>
-      </section>
-
-      {/* Legend */}
-      <section style="display:flex;flex-direction:column;gap:10px">
-        <div class="label">Legend</div>
-        <Show when={state.legend.length > 0}>
-          <div style="display:grid;grid-template-columns:auto 1fr;gap:8px 10px;align-items:center;font-size:12px;color:#b6a692">
-            <For each={state.legend}>
-              {(l) => (
-                <>
-                  <span class="swatch" style={{ background: l.color }}></span>
-                  <span>{l.label}</span>
-                </>
-              )}
-            </For>
-          </div>
-        </Show>
-
-        {/* backlog3 1.2: say what the colour encodes and in what units. A
-            swatch column alone makes a dimensioned quantity and a categorical
-            one look like the same kind of claim. */}
-        <Show when={LEGEND_UNITS[state.colorMode]}>
-          <div class="calib-note">{LEGEND_UNITS[state.colorMode]}</div>
-        </Show>
-
-        {/* backlog3 1.6: secondary structure is either the depositor's own
-            assignment or our geometric guess, and on screen they look
-            identical. This is where the difference gets said. */}
-        <Show when={state.colorMode === 'ss' && state.provenance}>
-          <div style="display:flex;flex-wrap:wrap;gap:6px">
-            <span class="badge" classList={{ 'badge-warn': ssEstimated(), 'badge-ok': !ssEstimated() }}>
-              {ssEstimated() ? 'helices and sheets: estimated' : 'helices and sheets: from the file'}
-            </span>
-          </div>
-          <Show when={ssEstimated()}>
-            <div class="calib-note">
-              This file does not say where its helices and sheets are, so the viewer worked them out from the shape of
-              the chain. It is a reasonable guess rather than the standard method, and it tends to make helices and
-              sheets look longer than they really are.
-            </div>
-          </Show>
-          <MethodNote
-            id="ss"
-            params={[
-              ssEstimated()
-                ? 'this structure: estimated, because the file does not say'
-                : 'this structure: taken straight from the file',
-            ]}
-          />
-        </Show>
-
-        {/* backlog3 1.6: an element inferred from a right-justified atom name
-            can be silently wrong, and element drives radius as well as colour. */}
-        <Show when={state.colorMode === 'element' && state.provenance}>
-          <div style="display:flex;flex-wrap:wrap;gap:6px">
-            <span class="badge" classList={{ 'badge-warn': inferredElements() > 0, 'badge-ok': inferredElements() === 0 }}>
-              {inferredElements() > 0
-                ? `${inferredElements().toLocaleString()} atoms: element guessed`
-                : 'every element stated in the file'}
-            </span>
-          </div>
-          <Show when={inferredElements() > 0}>
-            <div class="calib-note">
-              The file did not state what those atoms are, so the viewer worked it out from their names. That is
-              reliable for common elements and genuinely ambiguous for two-letter ones — an atom written "FE" comes out
-              as fluorine rather than iron.
-            </div>
-          </Show>
-          <MethodNote
-            id="element"
-            params={[
-              `this structure: ${inferredElements().toLocaleString()} of ${(state.provenance?.elementsTotal ?? 0).toLocaleString()} atoms had to be guessed from their name`,
-            ]}
-          />
-        </Show>
-      </section>
-
-      {/* Electron-density overlay */}
-      <section style="display:flex;flex-direction:column;gap:10px">
-        <div class="label">Density map</div>
+      <Panel title="Density map" hint={densityHint()} active={state.densityShow && !!state.densityMaps}>
         <button
           class="btn btn-dark"
           style="width:100%"
@@ -442,11 +380,10 @@ export default function Sidebar() {
           {state.densityShow ? 'Hide map' : 'Show map'}
         </button>
         <Show when={state.densityMaps}>
-          <div style="display:flex;gap:6px">
+          <div class="seg">
             <button
               class="option"
               classList={{ 'is-selected': state.densityIndex === 0 }}
-              style="flex:1;justify-content:center"
               onClick={() => setDensityIndex(0)}
             >
               2Fo−Fc
@@ -454,7 +391,6 @@ export default function Sidebar() {
             <button
               class="option"
               classList={{ 'is-selected': state.densityIndex === 1 }}
-              style="flex:1;justify-content:center"
               onClick={() => setDensityIndex(1)}
             >
               Fo−Fc
@@ -474,17 +410,8 @@ export default function Sidebar() {
             style="width:100%"
           />
         </Show>
-        <Show when={state.densityLoading}>
-          <div style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:#6d5d4a">Loading map…</div>
-        </Show>
         <Show when={!state.densityMaps && !state.densityLoading && state.densityError}>
-          <div style="font-size:10.5px;line-height:1.5;color:#6d5d4a">{state.densityError}</div>
-        </Show>
-        <Show when={state.densityMaps}>
-          <div class="calib-note">
-            The level is measured against how much this particular map varies, so the same setting means a different
-            amount of density on a different structure. Do not compare levels between entries.
-          </div>
+          <div class="calib-note">{state.densityError}</div>
         </Show>
         <MethodNote
           id="density"
@@ -494,35 +421,25 @@ export default function Sidebar() {
               : []
           }
         />
-      </section>
+      </Panel>
 
-      {/* Hydration shell (ported from the physics project) + crystallographic
-          water overlay.
-
-          backlog3 1.1: this panel used to say "Simulate solvent", show a
-          temperature in kelvin and report a speed in Å/s — the vocabulary of an
-          explicit-solvent MD run, over a Langevin-thermostatted rigid-body
-          model with hand-tuned wells. The model is a good one for what it is;
-          the labelling was the problem. */}
-      <section style="display:flex;flex-direction:column;gap:10px">
-        <div class="label">Hydration shell</div>
-
+      <Panel
+        title="Hydration shell"
+        hint={state.solvationShow ? `${state.solvationCount} waters` : 'off'}
+        active={state.solvationShow}
+      >
         <div class="model-flag">
           <span aria-hidden="true">▲</span>
           <span>
-            This is a <b>model of how water packs around the protein</b>, not a simulation of real chemistry. It shows
-            you where water collects and how firmly it stays there. It cannot tell you energies, speeds, or how long
-            any water molecule lingers.
+            A <b>model of how water packs</b>, not a simulation of real chemistry. It shows where water collects and
+            how firmly it stays. It cannot tell you energies, speeds, or how long a water lingers.
           </span>
         </div>
 
-        <button
-          class="btn btn-dark"
-          style="width:100%"
-          onClick={() => setSolvationShow(!state.solvationShow)}
-        >
+        <button class="btn btn-dark" style="width:100%" onClick={() => setSolvationShow(!state.solvationShow)}>
           {state.solvationShow ? 'Stop model' : 'Model hydration shell'}
         </button>
+
         <Show when={state.solvationShow}>
           <div style="display:flex;justify-content:space-between;font-family:'IBM Plex Mono',monospace;font-size:11px;color:#8b7a65">
             <span>Waters</span>
@@ -551,14 +468,10 @@ export default function Sidebar() {
             onChange={(e) => setSolvationTemp(+e.currentTarget.value)}
             style="width:100%"
           />
-
           {/* backlog3 1.8: one calibration point, and a slider that runs four
               times past it. Mark where the model was actually tuned. */}
           <div class="calib-band" aria-hidden="true">
-            <div
-              class="calib-seg"
-              style={{ left: '0%', width: `${tempPct(T_REF)}%`, background: '#2a2118' }}
-            />
+            <div class="calib-seg" style={{ left: '0%', width: `${tempPct(T_REF)}%`, background: '#2a2118' }} />
             <div
               class="calib-seg"
               style={{
@@ -579,27 +492,14 @@ export default function Sidebar() {
                   {' · '}second <b style="color:#3f7fc4">{r().secondShell}</b>
                   {' · '}bulk <b>{r().bulk}</b>
                   <br />
-                  {/* backlog3 1.2: solver units, reported against the reference
-                      they are meaningful relative to — not as a fake Å/s. */}
                   moving <b style="color:#b6a692">{speedRatio().toFixed(2)}×</b>
                   <span style="color:#6d5d4a"> as fast as at {T_REF} K</span>
-                  {/* backlog3 1.4: computed all along, displayed for the first
-                      time — with the definition attached. */}
                   <Show when={r().orderN > 0}>
                     <br />
                     lined up <b style="color:#76ecff">{r().order.toFixed(2)}</b>
                     <span style="color:#6d5d4a"> across {r().orderN} waters touching the surface</span>
                   </Show>
                 </div>
-                <div class="calib-note">
-                  Water has a positive end and a negative end, so the protein pulls it into a preferred orientation.
-                  "Lined up" scores how well the touching waters have obeyed: 1.00 is perfectly aligned, 0 is pointing
-                  every which way.
-                </div>
-
-                {/* backlog3 1.3: the force field normalises this every report
-                    and it used to stop at the worker boundary. It is the one
-                    plot that lets the shell be judged rather than asserted. */}
                 <Show when={r().gr.length > 0 && r().grMax > 0}>
                   <Rdf
                     g={r().gr}
@@ -622,16 +522,16 @@ export default function Sidebar() {
             `protein's grip on water: ${Math.round(bindScale(state.solvationTemp) * 100)}% of its tuned strength`,
           ]}
         />
-      </section>
+      </Panel>
 
-      {/* Crystallographic waters are observed coordinates, not model output —
-          they must not sit under the hydration model's "not MD" banner and
-          inherit a caveat that does not apply to them (backlog3 1.1). */}
-      <section style="display:flex;flex-direction:column;gap:10px">
-        <div class="label">Crystallographic waters</div>
+      <Panel
+        title="Observed waters"
+        hint={state.showWaters ? 'shown' : 'hidden'}
+        active={state.showWaters}
+      >
         <div class="calib-note">
           Real water positions recorded by the experiment — measurements, not the model above. Only water held still
-          enough to be pinned down shows up here; the rest was moving too freely to be seen at all.
+          enough to be pinned down shows up; the rest was moving too freely to be seen.
         </div>
         <button class="btn btn-dark" style="width:100%" onClick={() => setShowWaters(!state.showWaters)}>
           {state.showWaters ? 'Hide waters' : 'Show waters'}
@@ -651,12 +551,9 @@ export default function Sidebar() {
             style="width:100%"
           />
         </Show>
-      </section>
+      </Panel>
 
-      {/* Figure mode (backlog3 3.1) — the switch that makes the viewer usable
-          for a paper without a tour of the settings. */}
-      <section style="display:flex;flex-direction:column;gap:10px">
-        <div class="label">Figure mode</div>
+      <Panel title="Figure mode" hint={state.figure.on ? 'on' : 'off'} active={state.figure.on}>
         <button
           class="btn"
           classList={{ 'btn-primary': state.figure.on, 'btn-dark': !state.figure.on }}
@@ -665,14 +562,12 @@ export default function Sidebar() {
         >
           {state.figure.on ? 'Figure mode is on' : 'Switch to figure mode'}
         </button>
-        <div style="font-size:10.5px;line-height:1.55;color:#6d5d4a;text-wrap:pretty">
-          Turns off every visual effect, puts the scene on a plain background, removes the perspective distortion,
-          smooths the edges, and relights the scene so it reads correctly on paper. This is the version to put in a
-          paper, a poster or a slide.
+        <div class="calib-note">
+          Turns off every visual effect, uses a plain background, removes the perspective distortion, smooths the edges
+          and relights the scene so it reads on paper. This is the version to put in a paper, poster or slide.
         </div>
-
         <Show when={state.figure.on}>
-          <div class="label" style="margin-top:2px">Background</div>
+          <div class="core-label">Background</div>
           <div class="seg">
             <For each={FIGURE_BACKGROUNDS}>
               {(b) => (
@@ -686,68 +581,37 @@ export default function Sidebar() {
               )}
             </For>
           </div>
-
-          <div style="display:flex;align-items:center;justify-content:space-between;margin-top:2px">
-            <div class="label" style="margin-bottom:0">Ambient occlusion</div>
-            <button
-              class="btn btn-ghost"
-              style="padding:2px 8px;font-size:10.5px"
-              classList={{ 'btn-primary': state.figure.ao !== false, 'btn-dark': state.figure.ao === false }}
-              onClick={() => setFigureAo(state.figure.ao === false ? true : false)}
-            >
-              {state.figure.ao !== false ? 'On (crease shading)' : 'Off'}
-            </button>
-          </div>
-          <div style="font-size:10px;line-height:1.45;color:#6d5d4a">
-            Shades internal crevices and grooves so folds and pockets read clearly in greyscale print.
-          </div>
         </Show>
-      </section>
+      </Panel>
 
-      {/* High-resolution print export (backlog3 3.4 & 3.6) */}
-      <section style="display:flex;flex-direction:column;gap:10px">
-        <div class="label">Print export (300 / 600 DPI)</div>
-        <div style="font-size:10.5px;line-height:1.55;color:#6d5d4a;text-wrap:pretty">
-          Deterministic render off the animation loop at target physical size and DPI, embedding PNG physical resolution (pHYs) metadata.
-        </div>
-
+      <Panel title="Export" hint={state.exporting ? 'rendering…' : undefined}>
         <select
-          class="btn btn-dark"
-          style="width:100%;font-size:11px;padding:6px 8px;cursor:pointer;background:#18130e;color:#e8a83c;border:1px solid #3d3224;border-radius:4px"
+          class="field"
           value={state.exportPreset}
           onChange={(e) => setExportPreset(e.currentTarget.value as ExportPresetId)}
         >
-          <For each={EXPORT_PRESETS}>
-            {(p) => <option value={p.id}>{p.label}</option>}
-          </For>
+          <For each={EXPORT_PRESETS}>{(p) => <option value={p.id}>{p.label}</option>}</For>
         </select>
-
-        <div style="font-size:10.5px;line-height:1.4;color:#b6a692;font-family:'IBM Plex Mono',monospace">
-          {(() => {
-            const p = EXPORT_PRESETS.find((x) => x.id === state.exportPreset) ?? EXPORT_PRESETS[0];
-            return p.description;
-          })()}
+        <div class="calib-note">
+          {(() => (EXPORT_PRESETS.find((x) => x.id === state.exportPreset) ?? EXPORT_PRESETS[0]).description)()}
         </div>
 
-        <div style="display:flex;flex-direction:column;gap:6px">
-          <label style="display:flex;align-items:center;gap:8px;font-size:11px;color:#b6a692;cursor:pointer">
-            <input
-              type="checkbox"
-              checked={state.exportTransparent}
-              onChange={(e) => setExportTransparent(e.currentTarget.checked)}
-            />
-            Transparent background (alpha)
-          </label>
-
-          <label style="display:flex;align-items:center;gap:8px;font-size:11px;color:#b6a692;cursor:pointer">
-            <input
-              type="checkbox"
-              checked={state.autoCopyCaption}
-              onChange={(e) => setAutoCopyCaption(e.currentTarget.checked)}
-            />
-            Auto-copy caption stub on export
-          </label>
-        </div>
+        <label style="display:flex;align-items:center;gap:8px;font-size:11px;color:#b6a692;cursor:pointer">
+          <input
+            type="checkbox"
+            checked={state.exportTransparent}
+            onChange={(e) => setExportTransparent(e.currentTarget.checked)}
+          />
+          Transparent background
+        </label>
+        <label style="display:flex;align-items:center;gap:8px;font-size:11px;color:#b6a692;cursor:pointer">
+          <input
+            type="checkbox"
+            checked={state.autoCopyCaption}
+            onChange={(e) => setAutoCopyCaption(e.currentTarget.checked)}
+          />
+          Copy caption when exporting
+        </label>
 
         <div style="display:flex;gap:8px">
           <button
@@ -758,73 +622,40 @@ export default function Sidebar() {
           >
             {state.exporting ? 'Rendering…' : 'Export PNG'}
           </button>
-          <button
-            class="btn btn-dark"
-            style="flex:1"
-            disabled={!state.protein}
-            onClick={() => copyFigureCaption()}
-            title="Copy figure caption stub with methods and hidden elements (backlog3 3.6)"
-          >
+          <button class="btn btn-dark" style="flex:1" disabled={!state.protein} onClick={() => copyFigureCaption()}>
             Copy caption
           </button>
         </div>
 
-        {/* Auto-generated figure caption stub (backlog3 3.6) */}
-        <Show when={state.protein}>
-          <div style="display:flex;flex-direction:column;gap:4px;padding:8px 10px;background:#0d0a07;border:1px solid #291f17;border-radius:4px">
-            <div style="display:flex;justify-content:space-between;align-items:center">
-              <span style="font-size:9.5px;letter-spacing:0.08em;text-transform:uppercase;color:#8b7a65;font-family:'IBM Plex Mono',monospace">Caption Stub</span>
-              <button
-                class="btn btn-ghost"
-                style="font-size:9.5px;padding:1px 6px;color:#e8a83c"
-                onClick={() => copyFigureCaption()}
-              >
-                Copy
-              </button>
-            </div>
-            <div style="font-size:10px;line-height:1.45;color:#b6a692;max-height:80px;overflow-y:auto;text-wrap:pretty;font-style:italic">
-              {generateFigureCaption(state)}
-            </div>
-          </div>
-        </Show>
-
-        {/* Vector SVG Export (backlog3 3.5) */}
-        <div class="label" style="margin-top:4px">Vector export (SVG)</div>
         <div style="display:flex;gap:8px">
-          <button
-            class="btn btn-dark"
-            style="flex:1;font-size:11px"
-            disabled={!state.protein}
-            onClick={() => requestSvgExport()}
-            title="Export 3D scene representation as scalable vector SVG line-art"
-          >
-            Export 3D SVG
+          <button class="btn btn-dark" style="flex:1;font-size:11px" disabled={!state.protein} onClick={() => requestSvgExport()}>
+            3D as SVG
           </button>
-          <button
-            class="btn btn-dark"
-            style="flex:1;font-size:11px"
-            disabled={!state.protein}
-            onClick={() => exportSequenceSvg()}
-            title="Export sequence ribbon with chain headers and secondary structure as vector SVG"
-          >
+          <button class="btn btn-dark" style="flex:1;font-size:11px" disabled={!state.protein} onClick={() => exportSequenceSvg()}>
             Sequence SVG
           </button>
         </div>
-      </section>
 
-      {/* Post FX */}
-      <section
-        style={{
-          display: 'flex',
-          'flex-direction': 'column',
-          gap: '10px',
-          opacity: state.figure.on ? '0.45' : '1',
-        }}
+        <Show when={state.protein}>
+          <details>
+            <summary style="font-size:10px;letter-spacing:0.08em;text-transform:uppercase;color:#8b7a65;font-family:'IBM Plex Mono',monospace;cursor:pointer">
+              Caption stub
+            </summary>
+            <div style="font-size:10px;line-height:1.45;color:#b6a692;max-height:110px;overflow-y:auto;text-wrap:pretty;font-style:italic;margin-top:6px">
+              {generateFigureCaption(state)}
+            </div>
+          </details>
+        </Show>
+      </Panel>
+
+      <Panel
+        title="Post FX"
+        hint={state.figure.on ? 'off in figure mode' : state.fx.filter((f) => f.on).length ? `${state.fx.filter((f) => f.on).length} on` : 'bloom only'}
+        active={!state.figure.on && state.fx.some((f) => f.on)}
       >
-        <div class="label">Post FX</div>
         <Show when={state.figure.on}>
-          <div style="font-size:10.5px;line-height:1.5;color:#e8a83c">
-            Switched off while figure mode is on — none of these are being applied, and the keys do nothing.
+          <div class="calib-note" style="color:#e8a83c">
+            Switched off while figure mode is on — none of these are applied, and the keys do nothing.
           </div>
         </Show>
         <div style="display:flex;flex-direction:column;gap:4px">
@@ -846,13 +677,14 @@ export default function Sidebar() {
             Restart
           </button>
         </div>
-        <div style="font-size:10.5px;line-height:1.5;color:#6d5d4a">Start cycles the hue; Stop saves the current color. Restart resets it.</div>
-        <div style="font-size:10.5px;line-height:1.5;color:#6d5d4a">Bloom is always on. Press a key to toggle the rest.</div>
-      </section>
+        <div class="calib-note">
+          Start cycles the hue; Stop saves the current colour. Bloom is always on — press a key to toggle the rest.
+        </div>
+      </Panel>
 
       {/* Footer hint */}
       <div style="margin-top:auto;font-family:'IBM Plex Mono',monospace;font-size:10.5px;line-height:1.6;color:#6d5d4a">
-        Drag to orbit · scroll to zoom<br />Click a residue to inspect it.
+        Drag to rotate · scroll to zoom<br />Click a residue to inspect it.
       </div>
     </aside>
   );

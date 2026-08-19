@@ -124,7 +124,7 @@ export const [state, setState] = createStore<AppState>({
   solvationReadout: null,
   surfaceInfo: null,
   provenance: null,
-  figure: { on: false, background: '#ffffff', ao: true },
+  figure: { on: false, background: '#ffffff' },
   exportPreset: 'single-300',
   exportTransparent: false,
   exporting: false,
@@ -403,10 +403,6 @@ export function setFigureOn(on: boolean): void {
 
 export function setFigureBackground(background: string): void {
   setState('figure', 'background', background);
-}
-
-export function setFigureAo(ao: boolean): void {
-  setState('figure', 'ao', ao);
 }
 
 /* ------------------------------------------------ export (backlog3 3.4 & 3.6) */

@@ -77,7 +77,7 @@ export default function Canvas() {
   // Figure mode: the print-ready preset (backlog3 3.1).
   createEffect(() => {
     if (!viewer) return;
-    viewer.applyFigure({ on: state.figure.on, background: state.figure.background, ao: state.figure.ao });
+    viewer.applyFigure({ on: state.figure.on, background: state.figure.background });
   });
 
   // Solvation: simulation + crystallographic-water overlay → viewer.

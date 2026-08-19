@@ -15,7 +15,8 @@ import StructureDiagram from './StructureDiagram';
 export default function InfoPanel() {
   return (
     <aside
-      style="width:268px;flex:none;border-left:1px solid #291f17;padding:26px 20px;display:flex;flex-direction:column;gap:24px;overflow-y:auto"
+      class="pane"
+      style="width:268px;flex:none;border-left:1px solid #291f17;padding:26px 20px;display:flex;flex-direction:column;gap:24px"
     >
       {/* Selection */}
       <section style="display:flex;flex-direction:column;gap:10px">
