@@ -33,8 +33,18 @@ import {
   setWaterScale,
   setFigureOn,
   setFigureBackground,
+  setFigureAo,
   FIGURE_BACKGROUNDS,
+  setExportPreset,
+  setExportTransparent,
+  setAutoCopyCaption,
+  requestExport,
+  requestSvgExport,
+  exportSequenceSvg,
+  copyFigureCaption,
 } from '../store';
+import { EXPORT_PRESETS, generateFigureCaption } from '../lib/export';
+import type { ExportPresetId } from '../lib/types';
 
 const REPS = [
   { id: 'cartoon', name: 'Cartoon', note: 'smooth ribbon' },
@@ -676,7 +686,130 @@ export default function Sidebar() {
               )}
             </For>
           </div>
+
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-top:2px">
+            <div class="label" style="margin-bottom:0">Ambient occlusion</div>
+            <button
+              class="btn btn-ghost"
+              style="padding:2px 8px;font-size:10.5px"
+              classList={{ 'btn-primary': state.figure.ao !== false, 'btn-dark': state.figure.ao === false }}
+              onClick={() => setFigureAo(state.figure.ao === false ? true : false)}
+            >
+              {state.figure.ao !== false ? 'On (crease shading)' : 'Off'}
+            </button>
+          </div>
+          <div style="font-size:10px;line-height:1.45;color:#6d5d4a">
+            Shades internal crevices and grooves so folds and pockets read clearly in greyscale print.
+          </div>
         </Show>
+      </section>
+
+      {/* High-resolution print export (backlog3 3.4 & 3.6) */}
+      <section style="display:flex;flex-direction:column;gap:10px">
+        <div class="label">Print export (300 / 600 DPI)</div>
+        <div style="font-size:10.5px;line-height:1.55;color:#6d5d4a;text-wrap:pretty">
+          Deterministic render off the animation loop at target physical size and DPI, embedding PNG physical resolution (pHYs) metadata.
+        </div>
+
+        <select
+          class="btn btn-dark"
+          style="width:100%;font-size:11px;padding:6px 8px;cursor:pointer;background:#18130e;color:#e8a83c;border:1px solid #3d3224;border-radius:4px"
+          value={state.exportPreset}
+          onChange={(e) => setExportPreset(e.currentTarget.value as ExportPresetId)}
+        >
+          <For each={EXPORT_PRESETS}>
+            {(p) => <option value={p.id}>{p.label}</option>}
+          </For>
+        </select>
+
+        <div style="font-size:10.5px;line-height:1.4;color:#b6a692;font-family:'IBM Plex Mono',monospace">
+          {(() => {
+            const p = EXPORT_PRESETS.find((x) => x.id === state.exportPreset) ?? EXPORT_PRESETS[0];
+            return p.description;
+          })()}
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <label style="display:flex;align-items:center;gap:8px;font-size:11px;color:#b6a692;cursor:pointer">
+            <input
+              type="checkbox"
+              checked={state.exportTransparent}
+              onChange={(e) => setExportTransparent(e.currentTarget.checked)}
+            />
+            Transparent background (alpha)
+          </label>
+
+          <label style="display:flex;align-items:center;gap:8px;font-size:11px;color:#b6a692;cursor:pointer">
+            <input
+              type="checkbox"
+              checked={state.autoCopyCaption}
+              onChange={(e) => setAutoCopyCaption(e.currentTarget.checked)}
+            />
+            Auto-copy caption stub on export
+          </label>
+        </div>
+
+        <div style="display:flex;gap:8px">
+          <button
+            class="btn btn-primary"
+            style="flex:1"
+            disabled={state.exporting || !state.protein}
+            onClick={() => requestExport()}
+          >
+            {state.exporting ? 'Rendering…' : 'Export PNG'}
+          </button>
+          <button
+            class="btn btn-dark"
+            style="flex:1"
+            disabled={!state.protein}
+            onClick={() => copyFigureCaption()}
+            title="Copy figure caption stub with methods and hidden elements (backlog3 3.6)"
+          >
+            Copy caption
+          </button>
+        </div>
+
+        {/* Auto-generated figure caption stub (backlog3 3.6) */}
+        <Show when={state.protein}>
+          <div style="display:flex;flex-direction:column;gap:4px;padding:8px 10px;background:#0d0a07;border:1px solid #291f17;border-radius:4px">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <span style="font-size:9.5px;letter-spacing:0.08em;text-transform:uppercase;color:#8b7a65;font-family:'IBM Plex Mono',monospace">Caption Stub</span>
+              <button
+                class="btn btn-ghost"
+                style="font-size:9.5px;padding:1px 6px;color:#e8a83c"
+                onClick={() => copyFigureCaption()}
+              >
+                Copy
+              </button>
+            </div>
+            <div style="font-size:10px;line-height:1.45;color:#b6a692;max-height:80px;overflow-y:auto;text-wrap:pretty;font-style:italic">
+              {generateFigureCaption(state)}
+            </div>
+          </div>
+        </Show>
+
+        {/* Vector SVG Export (backlog3 3.5) */}
+        <div class="label" style="margin-top:4px">Vector export (SVG)</div>
+        <div style="display:flex;gap:8px">
+          <button
+            class="btn btn-dark"
+            style="flex:1;font-size:11px"
+            disabled={!state.protein}
+            onClick={() => requestSvgExport()}
+            title="Export 3D scene representation as scalable vector SVG line-art"
+          >
+            Export 3D SVG
+          </button>
+          <button
+            class="btn btn-dark"
+            style="flex:1;font-size:11px"
+            disabled={!state.protein}
+            onClick={() => exportSequenceSvg()}
+            title="Export sequence ribbon with chain headers and secondary structure as vector SVG"
+          >
+            Sequence SVG
+          </button>
+        </div>
       </section>
 
       {/* Post FX */}

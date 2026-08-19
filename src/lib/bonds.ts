@@ -152,7 +152,7 @@ export function buildBondMesh(
   // Unit-radius, unit-height, 6-sided prism centered on the origin; the same
   // geometry is shared by every instance and reposed per bond.
   const geometry = new THREE.CylinderGeometry(1, 1, 1, 6, 1);
-  const material = new THREE.MeshLambertMaterial({ color });
+  const material = new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0.0 });
   const mesh = new THREE.InstancedMesh(geometry, material, bonds.length);
   mesh.instanceMatrix.setUsage(THREE.StaticDrawUsage);
 

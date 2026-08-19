@@ -9,10 +9,12 @@ import { For, Show } from 'solid-js';
 import { ProteinViewer } from '../lib/protein';
 import SequenceStrip from './SequenceStrip';
 import { findResidue } from '../lib/url';
-import { state, setSelection, setHover, setFxRows, setStatus, setHueMode, setSolvationReadout, setSurfaceInfo, loadFile } from '../store';
+import { state, setSelection, setHover, setFxRows, setStatus, setHueMode, setSolvationReadout, setSurfaceInfo, loadFile, setExporting, copyFigureCaption } from '../store';
+import { calcExportDimensions, downloadBlob, downloadText } from '../lib/export';
 
 export default function Canvas() {
   let viewer: ProteinViewer | null = null;
+  let containerEl: HTMLDivElement | null = null;
   // Guards the selection→viewer effect below against the viewer→store→viewer
   // round-trip (a 3D click sets both sides to the same residue).
   let lastSelKey: string | null = null;
@@ -23,6 +25,7 @@ export default function Canvas() {
   // idempotent if the ref fires again.
   const hostRef = (el: HTMLDivElement) => {
     if (!el || viewer) return;
+    containerEl = el;
     viewer = new ProteinViewer(el, {
       onPick: setSelection,
       onHover: setHover,
@@ -74,7 +77,7 @@ export default function Canvas() {
   // Figure mode: the print-ready preset (backlog3 3.1).
   createEffect(() => {
     if (!viewer) return;
-    viewer.applyFigure({ on: state.figure.on, background: state.figure.background });
+    viewer.applyFigure({ on: state.figure.on, background: state.figure.background, ao: state.figure.ao });
   });
 
   // Solvation: simulation + crystallographic-water overlay → viewer.
@@ -87,6 +90,68 @@ export default function Canvas() {
       showWaters: state.showWaters,
       waterScale: state.waterScale,
     });
+  });
+
+  // High-resolution deterministic export (backlog3 3.4)
+  createEffect(async () => {
+    const tick = state.exportRequestTick;
+    if (tick <= 0 || !viewer) return;
+    const p = state.protein;
+    const id = p?.id ? p.id.toLowerCase() : 'structure';
+    const rep = state.representation;
+    const preset = state.exportPreset;
+    const w = containerEl?.clientWidth || 800;
+    const h = containerEl?.clientHeight || 600;
+    const dims = calcExportDimensions(preset, w, h);
+    const filename = `${id}_${rep}_${dims.width}x${dims.height}_${dims.dpi}dpi.png`;
+
+    setExporting(true);
+    setStatus(`Rendering high-res print export (${dims.width} × ${dims.height} px @ ${dims.dpi} DPI)…`, '#e8a83c');
+    try {
+      const blob = await viewer.exportImage({
+        width: dims.width,
+        height: dims.height,
+        dpi: dims.dpi,
+        transparent: state.exportTransparent,
+      });
+      downloadBlob(blob, filename);
+      if (state.autoCopyCaption) {
+        copyFigureCaption();
+        setStatus(`Exported ${filename} & copied figure caption`, '#b6a692');
+      } else {
+        setStatus(`Exported ${filename} (${dims.width} × ${dims.height} px, ${dims.dpi} DPI)`, '#b6a692');
+      }
+    } catch (err) {
+      setStatus(`Export failed — ${err instanceof Error ? err.message : String(err)}`, '#e0603c');
+    } finally {
+      setExporting(false);
+    }
+  });
+
+  // Vector SVG export (backlog3 3.5)
+  createEffect(() => {
+    const tick = state.svgExportRequestTick;
+    if (tick <= 0 || !viewer) return;
+    const p = state.protein;
+    const id = p?.id ? p.id.toLowerCase() : 'structure';
+    const rep = state.representation;
+    const w = containerEl?.clientWidth || 800;
+    const h = containerEl?.clientHeight || 600;
+    const filename = `${id}_${rep}_vector.svg`;
+
+    setStatus(`Rendering vector SVG export (${filename})…`, '#e8a83c');
+    try {
+      const svg = viewer.exportSvg({ width: w, height: h });
+      downloadText(svg, filename);
+      if (state.autoCopyCaption) {
+        copyFigureCaption();
+        setStatus(`Exported ${filename} & copied figure caption`, '#b6a692');
+      } else {
+        setStatus(`Exported ${filename}`, '#b6a692');
+      }
+    } catch (err) {
+      setStatus(`Vector export failed — ${err instanceof Error ? err.message : String(err)}`, '#e0603c');
+    }
   });
 
   // Backlog 5.1: a selection that arrived via the URL (or any programmatic

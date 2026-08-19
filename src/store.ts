@@ -5,7 +5,7 @@
  * All mutations flow through setState; components read `state` reactively.
  */
 import { createStore } from 'solid-js/store';
-import type { ColorMode, FigureConfig, FxRow, HueMode, LegendRow, Representation, SelectionInfo, SolvationReadout, StatRow, SurfaceInfo } from './lib/types';
+import type { ColorMode, ExportPresetId, FigureConfig, FxRow, HueMode, LegendRow, Representation, SelectionInfo, SolvationReadout, StatRow, SurfaceInfo } from './lib/types';
 import type { Protein, Provenance, Residue } from './lib/pdb';
 import { legendFor, residueBFactor } from './lib/colors';
 import { fetchStructure, searchRcsb } from './lib/rcsb';
@@ -16,8 +16,9 @@ import type { DensityMap } from './lib/map';
 import { findResidue, parseUrlView, viewParams } from './lib/url';
 import { DEFAULT_PDB_ID } from './lib/corpus';
 import type { UrlSel } from './lib/url';
+import { generateFigureCaption, generateSequenceStripSvg, downloadText } from './lib/export';
 
-interface AppState {
+export interface AppState {
   protein: Protein | null;
   id: string;
   title: string;
@@ -71,6 +72,13 @@ interface AppState {
   provenance: Provenance | null;
   /** Figure mode — the print-ready preset (backlog3 3.1). */
   figure: FigureConfig;
+  /** High-resolution print export settings (backlog3 3.4). */
+  exportPreset: ExportPresetId;
+  exportTransparent: boolean;
+  exporting: boolean;
+  exportRequestTick: number;
+  svgExportRequestTick: number;
+  autoCopyCaption: boolean;
 }
 
 export const [state, setState] = createStore<AppState>({
@@ -116,7 +124,13 @@ export const [state, setState] = createStore<AppState>({
   solvationReadout: null,
   surfaceInfo: null,
   provenance: null,
-  figure: { on: false, background: '#ffffff' },
+  figure: { on: false, background: '#ffffff', ao: true },
+  exportPreset: 'single-300',
+  exportTransparent: false,
+  exporting: false,
+  exportRequestTick: 0,
+  svgExportRequestTick: 0,
+  autoCopyCaption: true,
 });
 
 /* ------------------------------------------------ URL state (backlog 5.1) */
@@ -389,6 +403,56 @@ export function setFigureOn(on: boolean): void {
 
 export function setFigureBackground(background: string): void {
   setState('figure', 'background', background);
+}
+
+export function setFigureAo(ao: boolean): void {
+  setState('figure', 'ao', ao);
+}
+
+/* ------------------------------------------------ export (backlog3 3.4 & 3.6) */
+
+export function setExportPreset(preset: ExportPresetId): void {
+  setState('exportPreset', preset);
+}
+
+export function setExportTransparent(transparent: boolean): void {
+  setState('exportTransparent', transparent);
+}
+
+export function setAutoCopyCaption(auto: boolean): void {
+  setState('autoCopyCaption', auto);
+}
+
+export function setExporting(exporting: boolean): void {
+  setState('exporting', exporting);
+}
+
+export function requestExport(): void {
+  setState('exportRequestTick', (t) => t + 1);
+}
+
+export function requestSvgExport(): void {
+  setState('svgExportRequestTick', (t) => t + 1);
+}
+
+export function exportSequenceSvg(): void {
+  const p = state.protein;
+  const id = p?.id ? p.id.toLowerCase() : 'structure';
+  const svg = generateSequenceStripSvg(state);
+  downloadText(svg, `${id}_sequence_strip.svg`);
+  setState({ status: `Exported ${id}_sequence_strip.svg`, statusColor: '#b6a692' });
+}
+
+export async function copyFigureCaption(): Promise<boolean> {
+  const caption = generateFigureCaption(state);
+  try {
+    await navigator.clipboard.writeText(caption);
+    setState({ status: 'Figure caption copied to clipboard', statusColor: '#b6a692' });
+    return true;
+  } catch (err) {
+    setState({ status: `Failed to copy caption: ${String(err)}`, statusColor: '#e0603c' });
+    return false;
+  }
 }
 
 /** Reported once per surface build — the grid it actually resolved. */

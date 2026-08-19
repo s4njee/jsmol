@@ -4,9 +4,10 @@
  * creates a fresh <svg> per draw (target = null), which we append to the host,
  * rotated so the amino-acid side chain (R) points straight down.
  */
-import { createEffect } from 'solid-js';
+import { createEffect, Show, createSignal } from 'solid-js';
 import SmilesDrawer from 'smiles-drawer';
 import { rChainRotationAngle, type RChainGraph } from '../lib/aminoacids';
+import { downloadText } from '../lib/export';
 
 /** Rotate the drawn content around its centre and grow the viewBox to fit. */
 function rotateSvg(svg: SVGSVGElement, angleDeg: number): void {
@@ -57,9 +58,11 @@ function rotateSvg(svg: SVGSVGElement, angleDeg: number): void {
 
 export default function StructureDiagram(props: { smiles: string }) {
   let el!: HTMLDivElement;
+  const [hasSvg, setHasSvg] = createSignal(false);
 
   createEffect(() => {
     el.innerHTML = '';
+    setHasSvg(false);
     const smiles = props.smiles;
     if (!smiles) return;
     try {
@@ -75,11 +78,35 @@ export default function StructureDiagram(props: { smiles: string }) {
         // Attach first: getBBox() returns an empty box on a detached SVG.
         el.appendChild(svg);
         if (angle) rotateSvg(svg, angle);
+        setHasSvg(true);
       }
     } catch {
       el.textContent = '—';
     }
   });
 
-  return <div ref={el} style="display:flex;justify-content:center" />;
+  const exportSvg = () => {
+    const svg = el.querySelector('svg');
+    if (!svg) return;
+    const serializer = new XMLSerializer();
+    let str = serializer.serializeToString(svg);
+    if (!str.startsWith('<?xml')) str = '<?xml version="1.0" encoding="UTF-8"?>\n' + str;
+    downloadText(str, 'structure_diagram.svg');
+  };
+
+  return (
+    <div style="position:relative;display:flex;flex-direction:column;align-items:center">
+      <div ref={el} style="display:flex;justify-content:center;width:100%" />
+      <Show when={hasSvg()}>
+        <button
+          class="btn btn-ghost"
+          style="position:absolute;bottom:2px;right:6px;font-size:9.5px;padding:1px 6px;color:#8b7a65;border:1px solid #33271d"
+          onClick={exportSvg}
+          title="Download 2D chemical structure as vector SVG"
+        >
+          SVG
+        </button>
+      </Show>
+    </div>
+  );
 }

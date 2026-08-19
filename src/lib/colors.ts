@@ -112,10 +112,45 @@ export interface ColorCtx {
   bMax?: number;
 }
 
-/** Blue → red ramp for B-factor / pLDDT coloring. */
+/**
+ * Standard Viridis colormap control points.
+ * Perceptually uniform and strictly monotonic in perceived luminance (Y = 0.2126R + 0.7152G + 0.0722B).
+ * Survives greyscale printing and accessible for all forms of color blindness (backlog3 3.7 & 7.1).
+ */
+const VIRIDIS_STOPS: Array<[number, number, number]> = [
+  [0x44, 0x01, 0x54], // 0.00: deep indigo (#440154)
+  [0x48, 0x28, 0x78], // 0.11: dark purple (#482878)
+  [0x3e, 0x49, 0x89], // 0.22: blue (#3e4989)
+  [0x31, 0x68, 0x8e], // 0.33: blue-teal (#31688e)
+  [0x26, 0x82, 0x8e], // 0.44: teal (#26828e)
+  [0x1f, 0x9e, 0x89], // 0.55: teal-green (#1f9e89)
+  [0x35, 0xb7, 0x79], // 0.66: green (#35b779)
+  [0x6e, 0xce, 0x58], // 0.77: light green (#6ece58)
+  [0xb5, 0xde, 0x2b], // 0.88: yellow-green (#b5de2b)
+  [0xfd, 0xe7, 0x25], // 1.00: bright yellow (#fde725)
+];
+
+/**
+ * Perceptually uniform Viridis ramp for B-factor and atomic mobility coloring.
+ * Deep purple/blue (low B-factor / rigid core) → teal → green → bright yellow (high B-factor / flexible loops).
+ */
 export function bfactorColor(b: number, min: number, max: number): string {
-  const t = max > min ? Math.max(0, Math.min(1, (b - min) / (max - min))) : 0.5;
-  return `hsl(${(240 - 240 * t).toFixed(0)}, 65%, 55%)`;
+  const clamp = max > min ? Math.max(0, Math.min(1, (b - min) / (max - min))) : 0.5;
+  const n = VIRIDIS_STOPS.length - 1;
+  const idx = clamp * n;
+  const i0 = Math.floor(idx);
+  const i1 = Math.min(n, i0 + 1);
+  const f = idx - i0;
+
+  const c0 = VIRIDIS_STOPS[i0];
+  const c1 = VIRIDIS_STOPS[i1];
+
+  const r = Math.round(c0[0] + (c1[0] - c0[0]) * f);
+  const g = Math.round(c0[1] + (c1[1] - c0[1]) * f);
+  const bVal = Math.round(c0[2] + (c1[2] - c0[2]) * f);
+
+  const toHex = (x: number) => x.toString(16).padStart(2, '0');
+  return '#' + toHex(r) + toHex(g) + toHex(bVal);
 }
 
 export type ResidueClass = 'hydrophobic' | 'polar' | 'acidic' | 'basic' | 'special';
@@ -234,8 +269,9 @@ export function legendFor(mode: ColorMode, protein: Protein | null): LegendRow[]
     rows.push({ color: gradientColor(0), label: 'N-terminus' });
     rows.push({ color: gradientColor(1), label: 'C-terminus' });
   } else if (mode === 'bfactor') {
-    rows.push({ color: bfactorColor(0, 0, 1), label: 'Low B-factor' });
-    rows.push({ color: bfactorColor(1, 0, 1), label: 'High B-factor' });
+    rows.push({ color: bfactorColor(0, 0, 1), label: 'Low B-factor (rigid)' });
+    rows.push({ color: bfactorColor(0.5, 0, 1), label: 'Median' });
+    rows.push({ color: bfactorColor(1, 0, 1), label: 'High B-factor (flexible)' });
   } else if (mode === 'hydrophobicity') {
     rows.push(
       { color: RESIDUE_CLASS_COLORS.hydrophobic, label: 'Hydrophobic' },

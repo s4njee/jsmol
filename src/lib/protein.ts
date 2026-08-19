@@ -9,8 +9,9 @@
  */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { SVGRenderer } from 'three/examples/jsm/renderers/SVGRenderer.js';
 import { FxComposer } from './postfx.js';
-import { EffectComposer, EffectPass, RenderPass, SMAAEffect } from 'postprocessing';
+import { BlendFunction, EffectComposer, EffectPass, NormalPass, RenderPass, SMAAEffect, SSAOEffect } from 'postprocessing';
 import { buildCartoon } from './cartoon.js';
 import { computeBonds, buildBondMesh } from './bonds.js';
 import { buildContourMesh } from './density.js';
@@ -21,7 +22,8 @@ import type { BondPair } from './bonds.js';
 import { elementColor, elementRadius, residueColor, residueBFactor } from './colors.js';
 import type { ColorCtx } from './colors.js';
 import type { Atom, Protein, Residue } from './pdb.js';
-import type { ColorMode, FigureConfig, FxRow, HueMode, Representation, SolvationReadout, SurfaceInfo } from './types.js';
+import type { ColorMode, ExportOptions, FigureConfig, FxRow, HueMode, Representation, SolvationReadout, SurfaceInfo } from './types.js';
+import { setPngDpi } from './export.js';
 import { SolvationSim } from './solvation/sim.js';
 
 export interface SolvationViewConfig {
@@ -156,6 +158,7 @@ export class ProteinViewer {
   private lights!: {
     ambient: THREE.AmbientLight;
     key: THREE.DirectionalLight;
+    fill: THREE.DirectionalLight;
     rim: THREE.DirectionalLight;
     sky: THREE.HemisphereLight;
   };
@@ -265,7 +268,7 @@ export class ProteinViewer {
     const group = new THREE.Group();
     const mesh = this.sphereInstances(atoms, () => '#76ecff', this.solCfg.waterScale);
     mesh.name = 'waters';
-    const mat = mesh.material as THREE.MeshLambertMaterial;
+    const mat = mesh.material as THREE.MeshStandardMaterial;
     mat.transparent = true;
     mat.opacity = 0.5;
     mat.depthWrite = false;
@@ -354,6 +357,107 @@ export class ProteinViewer {
     this.cb.onHue?.(this.fx.getHueMode());
   }
 
+  /**
+   * Deterministic export at print resolution (backlog3 3.4).
+   * Renders off the animation loop at target pixel dimensions and target DPI,
+   * injecting the PNG `pHYs` physical resolution chunk.
+   */
+  async exportImage(options: ExportOptions): Promise<Blob> {
+    const { width: targetW, height: targetH, dpi, transparent = false } = options;
+
+    const savedPixelRatio = this.renderer.getPixelRatio();
+    const savedBg = this.scene.background;
+
+    const targetAspect = targetW / targetH;
+
+    if (transparent) {
+      this.scene.background = null;
+    }
+
+    if (this.camera instanceof THREE.OrthographicCamera) {
+      const halfH = (this.camera.top - this.camera.bottom) / 2;
+      this.camera.left = -halfH * targetAspect;
+      this.camera.right = halfH * targetAspect;
+      this.camera.updateProjectionMatrix();
+    } else {
+      this.perspCamera.aspect = targetAspect;
+      this.perspCamera.updateProjectionMatrix();
+    }
+
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(targetW, targetH, false);
+
+    if (this.figure.on && this.figureComposer) {
+      this.figureComposer.setSize(targetW, targetH);
+      this.figureComposer.render(0);
+    } else if (!this.figure.on && this.fx) {
+      this.fx.resize(targetW, targetH);
+      this.fx.render(0);
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
+
+    const rawBlob = await new Promise<Blob>((resolve, reject) => {
+      this.renderer.domElement.toBlob((b) => {
+        if (b) resolve(b);
+        else reject(new Error('Failed to generate canvas blob'));
+      }, 'image/png');
+    });
+
+    const rawArray = new Uint8Array(await rawBlob.arrayBuffer());
+    const withDpi = setPngDpi(rawArray, dpi);
+    const finalBlob = new Blob([withDpi.buffer as ArrayBuffer], { type: 'image/png' });
+
+    const liveW = this.host.clientWidth || 800;
+    const liveH = this.host.clientHeight || 600;
+    this.scene.background = savedBg;
+    this.renderer.setPixelRatio(savedPixelRatio);
+    this.renderer.setSize(liveW, liveH, true);
+
+    this.perspCamera.aspect = liveW / liveH;
+    this.perspCamera.updateProjectionMatrix();
+    this.resizeOrtho(liveW, liveH);
+
+    if (this.figure.on && this.figureComposer) {
+      this.figureComposer.setSize(liveW, liveH);
+    } else if (this.fx) {
+      this.fx.resize(liveW, liveH);
+    }
+
+    return finalBlob;
+  }
+
+  /**
+   * Export the 3D scene as a scalable vector graphic (SVG) (backlog3 3.5).
+   * Projects the current camera view (orthographic or perspective) to vector
+   * polygons, lines, and vertex colors using SVGRenderer.
+   */
+  exportSvg(options?: { width?: number; height?: number }): string {
+    const width = options?.width || this.host.clientWidth || 800;
+    const height = options?.height || this.host.clientHeight || 600;
+
+    const svgRenderer = new SVGRenderer();
+    svgRenderer.setSize(width, height);
+    svgRenderer.setPrecision(3);
+    svgRenderer.setQuality('high');
+
+    const pickVis = this.pickMesh?.visible;
+    if (this.pickMesh) this.pickMesh.visible = false;
+
+    svgRenderer.render(this.scene, this.camera);
+
+    if (this.pickMesh && pickVis !== undefined) {
+      this.pickMesh.visible = pickVis;
+    }
+
+    const serializer = new XMLSerializer();
+    let svgString = serializer.serializeToString(svgRenderer.domElement);
+    if (!svgString.startsWith('<?xml')) {
+      svgString = '<?xml version="1.0" encoding="UTF-8"?>\n' + svgString;
+    }
+    return svgString;
+  }
+
   dispose(): void {
     this.alive = false;
     cancelAnimationFrame(this.raf);
@@ -378,6 +482,10 @@ export class ProteinViewer {
     const renderer = new THREE_.WebGLRenderer({ antialias: true, alpha: false });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(host.clientWidth || 800, host.clientHeight || 600);
+    // Color management (backlog3 3.7): deliberate sRGB color space and tone mapping
+    renderer.outputColorSpace = THREE_.SRGBColorSpace;
+    renderer.toneMapping = THREE_.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.0;
     renderer.domElement.style.display = 'block';
     host.appendChild(renderer.domElement);
 
@@ -393,19 +501,22 @@ export class ProteinViewer {
     // amber theme and leans on a warm rim light for separation; that same rim
     // light on white paper tints the underside of everything a dirty orange,
     // which is not something you want in a figure.
-    const ambient = new THREE_.AmbientLight(0xffffff, 0.6);
+    const ambient = new THREE_.AmbientLight(0xffffff, 0.55);
     scene.add(ambient);
     const key = new THREE_.DirectionalLight(0xffffff, 1.1);
     key.position.set(6, 10, 8);
     scene.add(key);
+    const fill = new THREE_.DirectionalLight(0xffffff, 0);
+    fill.position.set(-6, -4, 8);
+    scene.add(fill);
     const rim = new THREE_.DirectionalLight(0xffb870, 0.45);
     rim.position.set(-8, -4, -6);
     scene.add(rim);
     // Sky/ground light: brighter from above than below, which is the cue that
     // makes a curved surface read as curved. Off for the screen look.
-    const sky = new THREE_.HemisphereLight(0xffffff, 0x6b6257, 0);
+    const sky = new THREE_.HemisphereLight(0xffffff, 0x7a7268, 0);
     scene.add(sky);
-    this.lights = { ambient, key, rim, sky };
+    this.lights = { ambient, key, fill, rim, sky };
 
     this.renderer = renderer;
     this.scene = scene;
@@ -523,11 +634,17 @@ export class ProteinViewer {
   /** Apply a figure-mode configuration. Cheap to call repeatedly. */
   applyFigure(cfg: FigureConfig): void {
     const wasOn = this.figure.on;
+    const aoChanged = cfg.ao !== this.figure.ao;
     const bgChanged = cfg.background !== this.figure.background;
     this.figure = { ...cfg };
 
-    if (cfg.on !== wasOn) this.swapCamera(cfg.on);
-    if (cfg.on && !this.figureComposer) this.buildFigureComposer();
+    if (cfg.on !== wasOn) {
+      this.swapCamera(cfg.on);
+      this.renderer.toneMapping = cfg.on ? THREE.NeutralToneMapping : THREE.ACESFilmicToneMapping;
+    }
+    if (cfg.on && (!this.figureComposer || aoChanged || cfg.on !== wasOn)) {
+      this.buildFigureComposer();
+    }
     if (!cfg.on) this.disposeFigureComposer();
     if (cfg.on !== wasOn || bgChanged) this.applyBackground();
     if (cfg.on !== wasOn) this.applyLights();
@@ -591,10 +708,27 @@ export class ProteinViewer {
     this.disposeFigureComposer();
     const composer = new EffectComposer(this.renderer);
     composer.addPass(new RenderPass(this.scene, this.camera));
+
+    const effects = [];
+    if (this.figure.ao !== false) {
+      const normalPass = new NormalPass(this.scene, this.camera);
+      composer.addPass(normalPass);
+      const ssao = new SSAOEffect(this.camera, normalPass.texture, {
+        blendFunction: BlendFunction.MULTIPLY,
+        samples: 16,
+        rings: 4,
+        radius: 12.0,
+        intensity: 1.6,
+        luminanceInfluence: 0.65,
+        bias: 0.025,
+      });
+      effects.push(ssao);
+    }
     // Antialiasing is the one post-process a figure genuinely wants: it removes
     // the stair-stepping along every silhouette, which is the most obvious
     // giveaway that an image came off a screen rather than out of a renderer.
-    composer.addPass(new EffectPass(this.camera, new SMAAEffect()));
+    effects.push(new SMAAEffect());
+    composer.addPass(new EffectPass(this.camera, ...effects));
     composer.setSize(this.host.clientWidth || 800, this.host.clientHeight || 600);
     this.figureComposer = composer;
   }
@@ -616,15 +750,17 @@ export class ProteinViewer {
    * relying on the rim light for the same job.
    */
   private applyLights(): void {
-    const { ambient, key, rim, sky } = this.lights;
+    const { ambient, key, fill, rim, sky } = this.lights;
     if (this.figure.on) {
-      ambient.intensity = 0.34;
-      key.intensity = 0.85;
+      ambient.intensity = 0.32;
+      key.intensity = 0.95;
+      fill.intensity = 0.25;
       rim.intensity = 0;
       sky.intensity = 0.75;
     } else {
-      ambient.intensity = 0.6;
+      ambient.intensity = 0.55;
       key.intensity = 1.1;
+      fill.intensity = 0;
       rim.intensity = 0.45;
       sky.intensity = 0;
     }
@@ -930,7 +1066,10 @@ export class ProteinViewer {
     geo.setAttribute('residueId', new THREE.BufferAttribute(resIds, 1));
     geo.computeBoundingSphere();
 
-    const out = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }));
+    const out = new THREE.Mesh(
+      geo,
+      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0.0 }),
+    );
     out.name = 'surface';
     return out;
   }
@@ -951,7 +1090,7 @@ export class ProteinViewer {
 
   private sphereInstances(atoms: Atom[], colorFor: (a: Atom) => string, radiusScale = 1): THREE.InstancedMesh {
     const geo = new THREE.SphereGeometry(1, 18, 14);
-    const mat = new THREE.MeshLambertMaterial();
+    const mat = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0.0 });
     const mesh = new THREE.InstancedMesh(geo, mat, Math.max(atoms.length, 1));
     const color = new THREE.Color();
     for (let i = 0; i < atoms.length; i++) {

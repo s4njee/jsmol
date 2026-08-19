@@ -81,8 +81,13 @@ const MIN_TANGENT_LENGTH_SQ = 1e-12;
  */
 export function buildCartoon(chains: Chain[], opts: CartoonOptions): THREE.Mesh[] {
   const resolved = resolveOptions(opts);
-  // One shared Lambert material for every mesh in the cartoon.
-  const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  // One shared standard material with matte roughness for every mesh in the cartoon.
+  const material = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    side: THREE.DoubleSide,
+    roughness: 0.85,
+    metalness: 0.0,
+  });
   const meshes: THREE.Mesh[] = [];
   for (const chain of chains) {
     for (const segment of splitIntoSegments(chain.residues)) {
@@ -142,7 +147,7 @@ function splitIntoSegments(residues: Residue[]): Residue[][] {
 function buildSegmentMesh(
   residues: Residue[],
   opts: ResolvedCartoonOptions,
-  material: THREE.MeshLambertMaterial,
+  material: THREE.MeshStandardMaterial,
 ): THREE.Mesh | null {
   const points = residues.map((r) => new THREE.Vector3(r.ca!.x, r.ca!.y, r.ca!.z));
   const samples = sampleSegment(points, residues, opts);
@@ -344,7 +349,7 @@ function crossSectionRadii(ss: Residue['ss'], opts: ResolvedCartoonOptions): { r
 function buildTubeMesh(
   samples: CartoonSample[],
   opts: ResolvedCartoonOptions,
-  material: THREE.MeshLambertMaterial,
+  material: THREE.MeshStandardMaterial,
 ): THREE.Mesh {
   const ringCount = samples.length;
   const R = opts.radialSegments;

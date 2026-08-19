@@ -26,6 +26,7 @@
  *     821 first shell, 8 second, and a 21.9× peak against 1UBQ's 3.5×.
  */
 import { For, Show } from 'solid-js';
+import { downloadText } from '../lib/export';
 
 const W = 272;
 const H = 104;
@@ -72,43 +73,69 @@ export default function Rdf(props: {
   };
 
   const hasPeak = () => props.peak > 0 && props.peakR > 0;
+  let svgRef!: SVGSVGElement;
+
+  const exportSvg = () => {
+    if (!svgRef) return;
+    const serializer = new XMLSerializer();
+    let str = serializer.serializeToString(svgRef);
+    if (!str.startsWith('<?xml')) str = '<?xml version="1.0" encoding="UTF-8"?>\n' + str;
+    downloadText(str, 'solvation_rdf_gr_plot.svg');
+  };
 
   return (
-    <div style="display:flex;flex-direction:column;gap:4px">
-      <svg viewBox={`0 0 ${W} ${H}`} style="width:100%;height:auto;display:block" role="img" aria-label="How crowded water is at each distance from the protein">
-        {/* g = 1: bulk water. The curve returning to this line is the check
-            that the box is big enough to contain a shell at all. */}
-        <line x1={L} y1={y(1)} x2={W - R} y2={y(1)} stroke="#4d3b2c" stroke-width="1" stroke-dasharray="3 3" />
-        <text x={L - 5} y={y(1) + 3} text-anchor="end" fill="#6d5d4a" font-size="8" font-family="'IBM Plex Mono',monospace">1</text>
-        <text x={L - 5} y={y(yMax()) + 3} text-anchor="end" fill="#6d5d4a" font-size="8" font-family="'IBM Plex Mono',monospace">{yMax().toFixed(1)}</text>
+    <div style="display:flex;flex-direction:column;gap:4px;position:relative">
+      <div style="position:relative">
+        <svg
+          ref={svgRef}
+          viewBox={`0 0 ${W} ${H}`}
+          style="width:100%;height:auto;display:block;background:#0d0a07"
+          role="img"
+          aria-label="How crowded water is at each distance from the protein"
+        >
+          {/* g = 1: bulk water. The curve returning to this line is the check
+              that the box is big enough to contain a shell at all. */}
+          <line x1={L} y1={y(1)} x2={W - R} y2={y(1)} stroke="#4d3b2c" stroke-width="1" stroke-dasharray="3 3" />
+          <text x={L - 5} y={y(1) + 3} text-anchor="end" fill="#6d5d4a" font-size="8" font-family="'IBM Plex Mono',monospace">1</text>
+          <text x={L - 5} y={y(yMax()) + 3} text-anchor="end" fill="#6d5d4a" font-size="8" font-family="'IBM Plex Mono',monospace">{yMax().toFixed(1)}</text>
 
-        {/* axes */}
-        <line x1={L} y1={T} x2={L} y2={H - B} stroke="#33271d" stroke-width="1" />
-        <line x1={L} y1={H - B} x2={W - R} y2={H - B} stroke="#33271d" stroke-width="1" />
-        <For each={rTicks()}>
-          {(r) => (
-            <>
-              <line x1={x(r)} y1={H - B} x2={x(r)} y2={H - B + 3} stroke="#33271d" stroke-width="1" />
-              <text x={x(r)} y={H - B + 12} text-anchor="middle" fill="#6d5d4a" font-size="8" font-family="'IBM Plex Mono',monospace">{r}</text>
-            </>
-          )}
-        </For>
-        <text x={(L + W - R) / 2} y={H - 2} text-anchor="middle" fill="#6d5d4a" font-size="8" font-family="'IBM Plex Mono',monospace">distance from protein (Å)</text>
+          {/* axes */}
+          <line x1={L} y1={T} x2={L} y2={H - B} stroke="#33271d" stroke-width="1" />
+          <line x1={L} y1={H - B} x2={W - R} y2={H - B} stroke="#33271d" stroke-width="1" />
+          <For each={rTicks()}>
+            {(r) => (
+              <>
+                <line x1={x(r)} y1={H - B} x2={x(r)} y2={H - B + 3} stroke="#33271d" stroke-width="1" />
+                <text x={x(r)} y={H - B + 12} text-anchor="middle" fill="#6d5d4a" font-size="8" font-family="'IBM Plex Mono',monospace">{r}</text>
+              </>
+            )}
+          </For>
+          <text x={(L + W - R) / 2} y={H - 2} text-anchor="middle" fill="#6d5d4a" font-size="8" font-family="'IBM Plex Mono',monospace">distance from protein (Å)</text>
 
-        {/* the first peak — the ordered layer */}
-        <Show when={hasPeak()}>
-          <line x1={x(props.peakR)} y1={y(props.peak)} x2={x(props.peakR)} y2={H - B} stroke="#76ecff" stroke-width="1" stroke-dasharray="2 2" opacity="0.5" />
-        </Show>
+          {/* the first peak — the ordered layer */}
+          <Show when={hasPeak()}>
+            <line x1={x(props.peakR)} y1={y(props.peak)} x2={x(props.peakR)} y2={H - B} stroke="#76ecff" stroke-width="1" stroke-dasharray="2 2" opacity="0.5" />
+          </Show>
 
-        <path
-          d={path()}
-          fill="none"
-          stroke="#76ecff"
-          stroke-width="1.5"
-          stroke-linejoin="round"
-          opacity={trustworthy() ? 1 : 0.45}
-        />
-      </svg>
+          <path
+            d={path()}
+            fill="none"
+            stroke="#76ecff"
+            stroke-width="1.5"
+            stroke-linejoin="round"
+            opacity={trustworthy() ? 1 : 0.45}
+          />
+        </svg>
+
+        <button
+          class="btn btn-ghost"
+          style="position:absolute;top:2px;right:4px;font-size:9px;padding:1px 5px;color:#8b7a65;border:1px solid #33271d"
+          onClick={exportSvg}
+          title="Download g(r) plot as vector SVG"
+        >
+          SVG
+        </button>
+      </div>
 
       <div style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:#6d5d4a;line-height:1.5">
         How crowded water is at each distance from the protein. The dashed line marks ordinary water — a spike above it

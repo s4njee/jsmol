@@ -56,6 +56,8 @@ export interface FigureConfig {
   on: boolean;
   /** Background colour, hex. Light for print, but the user picks. */
   background: string;
+  /** Ambient occlusion (crease shading) in figure mode. */
+  ao?: boolean;
 }
 
 /**
@@ -110,4 +112,32 @@ export interface SolvationReadout {
   /** Histogram samples behind `gr` — low counts are noise, not structure. */
   grSamples: number;
   gen: number;
+}
+
+/**
+ * Print & high-resolution export presets (backlog3 3.4).
+ * Single column (85 mm) and double column (170 mm) match standard journal layout widths.
+ */
+export type ExportPresetId =
+  | 'single-300'
+  | 'single-600'
+  | 'double-300'
+  | 'double-600'
+  | 'screen-2x'
+  | 'screen-4x';
+
+export interface ExportPreset {
+  id: ExportPresetId;
+  label: string;
+  description: string;
+  dpi: number;
+  widthMm?: number;
+  scale?: number;
+}
+
+export interface ExportOptions {
+  width: number;
+  height: number;
+  dpi: number;
+  transparent?: boolean;
 }

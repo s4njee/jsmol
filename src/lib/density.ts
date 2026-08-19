@@ -73,12 +73,14 @@ export function buildContourMesh(map: DensityMap, levelSigma: number, color: num
   const S = Math.max(dx, dy, dz) + 2 * PAD;
   const level = map.mean + levelSigma * map.sigma;
 
-  const material = new THREE.MeshLambertMaterial({
+  const material = new THREE.MeshStandardMaterial({
     color,
     transparent: true,
     opacity,
     side: THREE.DoubleSide,
     depthWrite: false,
+    roughness: 0.7,
+    metalness: 0.0,
   });
   const mc = new MarchingCubes(S, material, false, false, 400000);
   mc.isolation = level;
