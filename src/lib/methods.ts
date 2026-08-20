@@ -26,7 +26,7 @@
  * the call site and appended — see MethodNote.tsx.
  */
 
-export type MethodId = 'solvation' | 'surface' | 'density' | 'ss' | 'bonds' | 'element';
+export type MethodId = 'solvation' | 'surface' | 'density' | 'ss' | 'bonds' | 'element' | 'nucleic';
 
 export interface MethodNote {
   title: string;
@@ -123,6 +123,21 @@ export const METHODS: Record<MethodId, MethodNote> = {
       'There is no chemistry in this at all: no knowledge of which elements bond to which, no double or triple bonds, no charges, and no reference list of what each amino acid or ligand is supposed to look like.',
       'Two consequences are visible on screen. Disulfide bridges — the links between two cysteines that staple a protein together — are about 2.05 Å long, just outside the cutoff, so they are not drawn. And any two atoms that happen to sit closer than 2.0 Å get a stick whether or not they are actually bonded.',
       'This matters most for ligands, where the connections are the whole point. Treat the sticks on a bound drug or cofactor as a rough sketch, not as its chemical formula.',
+    ],
+  },
+
+  nucleic: {
+    title: 'Nucleic-acid base planes and pairs',
+    summary: 'Bases are fitted as flat polygons and paired by a distance-and-angle rule so the duplex can be drawn as a ladder.',
+    algorithm: [
+      'The viewer fits each base plane from its named ring atoms, using the centre and normal of that polygon for the slab and for the rung endpoints.',
+      'Two bases are paired when their purine N1 or pyrimidine N3 atoms are within 3.5 Å and their plane normals are within 35° of antiparallel. Each base can keep only its closest available partner.',
+      'A pair is labelled WC when its identities are A–T, A–U, or G–C; other geometrically compatible contacts are retained as other.',
+    ],
+    params: ['N1/N3 distance ≤ 3.5 Å · plane-normal agreement |dot| > 0.82 · one partner per base · 2.0 Å C1′ promotion rule'],
+    limits: [
+      'This is a geometric display heuristic, not DSSR-grade pairing. It does not detect Hoogsteen pairs, wobble pairs, or base triples.',
+      'Incomplete coordinates, unusual base names, fraying, and tertiary contacts can change the count. The number shown is what this viewer found, not a deposited annotation.',
     ],
   },
 

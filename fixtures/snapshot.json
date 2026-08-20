@@ -1,6 +1,6 @@
 {
   "generator": "scripts/snapshot.mjs",
-  "corpus": 10,
+  "corpus": 11,
   "entries": [
     {
       "id": "1AON",
@@ -9,14 +9,123 @@
       "format": "PDB",
       "sourceBytes": 4973076,
       "chains": 21,
+      "chainDetails": [
+        {
+          "id": "A",
+          "kind": "protein",
+          "residues": 524
+        },
+        {
+          "id": "B",
+          "kind": "protein",
+          "residues": 524
+        },
+        {
+          "id": "C",
+          "kind": "protein",
+          "residues": 524
+        },
+        {
+          "id": "D",
+          "kind": "protein",
+          "residues": 524
+        },
+        {
+          "id": "E",
+          "kind": "protein",
+          "residues": 524
+        },
+        {
+          "id": "F",
+          "kind": "protein",
+          "residues": 524
+        },
+        {
+          "id": "G",
+          "kind": "protein",
+          "residues": 524
+        },
+        {
+          "id": "H",
+          "kind": "protein",
+          "residues": 524
+        },
+        {
+          "id": "I",
+          "kind": "protein",
+          "residues": 524
+        },
+        {
+          "id": "J",
+          "kind": "protein",
+          "residues": 524
+        },
+        {
+          "id": "K",
+          "kind": "protein",
+          "residues": 524
+        },
+        {
+          "id": "L",
+          "kind": "protein",
+          "residues": 524
+        },
+        {
+          "id": "M",
+          "kind": "protein",
+          "residues": 524
+        },
+        {
+          "id": "N",
+          "kind": "protein",
+          "residues": 524
+        },
+        {
+          "id": "O",
+          "kind": "protein",
+          "residues": 97
+        },
+        {
+          "id": "P",
+          "kind": "protein",
+          "residues": 97
+        },
+        {
+          "id": "Q",
+          "kind": "protein",
+          "residues": 97
+        },
+        {
+          "id": "R",
+          "kind": "protein",
+          "residues": 97
+        },
+        {
+          "id": "S",
+          "kind": "protein",
+          "residues": 97
+        },
+        {
+          "id": "T",
+          "kind": "protein",
+          "residues": 97
+        },
+        {
+          "id": "U",
+          "kind": "protein",
+          "residues": 97
+        }
+      ],
       "residues": 8015,
+      "nucleicResidues": 0,
+      "basePairs": 0,
       "polymerAtoms": 58674,
       "hetAtoms": 196,
       "waters": 0,
       "ss": {
         "H": 3835,
-        "S": 1089,
-        "C": 3091
+        "S": 1153,
+        "C": 3027
       },
       "ssSource": "records",
       "elementsInferred": 0,
@@ -31,9 +140,10 @@
       "radiusOfGyration": 68.5,
       "maxRadius": 115.38,
       "timing": {
-        "parseMs": 90,
-        "bondMs": 69,
-        "surfaceMs": 340
+        "parseMs": 94,
+        "bondMs": 62,
+        "basePairMs": 0,
+        "surfaceMs": 309
       },
       "surface": {
         "triangles": 277988,
@@ -50,14 +160,38 @@
       "format": "PDB",
       "sourceBytes": 985770,
       "chains": 4,
+      "chainDetails": [
+        {
+          "id": "C",
+          "kind": "protein",
+          "residues": 333
+        },
+        {
+          "id": "L",
+          "kind": "protein",
+          "residues": 273
+        },
+        {
+          "id": "M",
+          "kind": "protein",
+          "residues": 323
+        },
+        {
+          "id": "H",
+          "kind": "protein",
+          "residues": 257
+        }
+      ],
       "residues": 1186,
+      "nucleicResidues": 0,
+      "basePairs": 0,
       "polymerAtoms": 9337,
       "hetAtoms": 750,
       "waters": 201,
       "ss": {
         "H": 679,
-        "S": 13,
-        "C": 494
+        "S": 78,
+        "C": 429
       },
       "ssSource": "records",
       "elementsInferred": 0,
@@ -73,8 +207,9 @@
       "maxRadius": 76.1,
       "timing": {
         "parseMs": 16,
-        "bondMs": 17,
-        "surfaceMs": 177
+        "bondMs": 19,
+        "basePairMs": 0,
+        "surfaceMs": 178
       },
       "surface": {
         "triangles": 114472,
@@ -91,14 +226,23 @@
       "format": "PDB",
       "sourceBytes": 78570,
       "chains": 1,
+      "chainDetails": [
+        {
+          "id": "A",
+          "kind": "protein",
+          "residues": 76
+        }
+      ],
       "residues": 76,
+      "nucleicResidues": 0,
+      "basePairs": 0,
       "polymerAtoms": 602,
       "hetAtoms": 0,
       "waters": 58,
       "ss": {
         "H": 16,
-        "S": 0,
-        "C": 60
+        "S": 33,
+        "C": 27
       },
       "ssSource": "records",
       "elementsInferred": 0,
@@ -113,9 +257,10 @@
       "radiusOfGyration": 11.73,
       "maxRadius": 25.74,
       "timing": {
-        "parseMs": 1,
+        "parseMs": 3,
         "bondMs": 1,
-        "surfaceMs": 62
+        "basePairMs": 0,
+        "surfaceMs": 63
       },
       "surface": {
         "triangles": 33392,
@@ -132,7 +277,31 @@
       "format": "PDB",
       "sourceBytes": 473850,
       "chains": 4,
+      "chainDetails": [
+        {
+          "id": "A",
+          "kind": "protein",
+          "residues": 141
+        },
+        {
+          "id": "B",
+          "kind": "protein",
+          "residues": 146
+        },
+        {
+          "id": "C",
+          "kind": "protein",
+          "residues": 141
+        },
+        {
+          "id": "D",
+          "kind": "protein",
+          "residues": 146
+        }
+      ],
       "residues": 574,
+      "nucleicResidues": 0,
+      "basePairs": 0,
       "polymerAtoms": 4384,
       "hetAtoms": 174,
       "waters": 221,
@@ -155,8 +324,9 @@
       "maxRadius": 35.79,
       "timing": {
         "parseMs": 4,
-        "bondMs": 4,
-        "surfaceMs": 252
+        "bondMs": 3,
+        "basePairMs": 0,
+        "surfaceMs": 249
       },
       "surface": {
         "triangles": 165020,
@@ -173,14 +343,23 @@
       "format": "PDB",
       "sourceBytes": 49491,
       "chains": 1,
+      "chainDetails": [
+        {
+          "id": "A",
+          "kind": "protein",
+          "residues": 46
+        }
+      ],
       "residues": 46,
+      "nucleicResidues": 0,
+      "basePairs": 0,
       "polymerAtoms": 327,
       "hetAtoms": 0,
       "waters": 0,
       "ss": {
         "H": 21,
-        "S": 0,
-        "C": 25
+        "S": 8,
+        "C": 17
       },
       "ssSource": "records",
       "elementsInferred": 0,
@@ -197,7 +376,8 @@
       "timing": {
         "parseMs": 0,
         "bondMs": 0,
-        "surfaceMs": 46
+        "basePairMs": 0,
+        "surfaceMs": 47
       },
       "surface": {
         "triangles": 20440,
@@ -214,7 +394,16 @@
       "format": "PDB",
       "sourceBytes": 959202,
       "chains": 1,
+      "chainDetails": [
+        {
+          "id": "A",
+          "kind": "protein",
+          "residues": 20
+        }
+      ],
       "residues": 20,
+      "nucleicResidues": 0,
+      "basePairs": 0,
       "polymerAtoms": 304,
       "hetAtoms": 0,
       "waters": 0,
@@ -238,6 +427,7 @@
       "timing": {
         "parseMs": 3,
         "bondMs": 0,
+        "basePairMs": 0,
         "surfaceMs": 15
       },
       "surface": {
@@ -255,14 +445,38 @@
       "format": "PDB",
       "sourceBytes": 652941,
       "chains": 4,
+      "chainDetails": [
+        {
+          "id": "L",
+          "kind": "protein",
+          "residues": 214
+        },
+        {
+          "id": "H",
+          "kind": "protein",
+          "residues": 221
+        },
+        {
+          "id": "M",
+          "kind": "protein",
+          "residues": 214
+        },
+        {
+          "id": "P",
+          "kind": "protein",
+          "residues": 221
+        }
+      ],
       "residues": 870,
+      "nucleicResidues": 0,
+      "basePairs": 0,
       "polymerAtoms": 6662,
       "hetAtoms": 0,
       "waters": 767,
       "ss": {
         "H": 63,
-        "S": 247,
-        "C": 560
+        "S": 407,
+        "C": 400
       },
       "ssSource": "records",
       "elementsInferred": 0,
@@ -277,8 +491,9 @@
       "radiusOfGyration": 35.89,
       "maxRadius": 56.09,
       "timing": {
-        "parseMs": 7,
-        "bondMs": 6,
+        "parseMs": 6,
+        "bondMs": 5,
+        "basePairMs": 0,
         "surfaceMs": 147
       },
       "surface": {
@@ -296,7 +511,31 @@
       "format": "mmCIF",
       "sourceBytes": 3337944,
       "chains": 4,
+      "chainDetails": [
+        {
+          "id": "A",
+          "kind": "protein",
+          "residues": 362
+        },
+        {
+          "id": "B",
+          "kind": "protein",
+          "residues": 362
+        },
+        {
+          "id": "C",
+          "kind": "protein",
+          "residues": 362
+        },
+        {
+          "id": "D",
+          "kind": "protein",
+          "residues": 356
+        }
+      ],
       "residues": 1442,
+      "nucleicResidues": 0,
+      "basePairs": 0,
       "polymerAtoms": 22230,
       "hetAtoms": 354,
       "waters": 75,
@@ -318,9 +557,10 @@
       "radiusOfGyration": 35.23,
       "maxRadius": 55.93,
       "timing": {
-        "parseMs": 107,
-        "bondMs": 11,
-        "surfaceMs": 246
+        "parseMs": 128,
+        "bondMs": 10,
+        "basePairMs": 0,
+        "surfaceMs": 253
       },
       "surface": {
         "triangles": 172160,
@@ -337,7 +577,21 @@
       "format": "PDB",
       "sourceBytes": 76464,
       "chains": 2,
+      "chainDetails": [
+        {
+          "id": "A",
+          "kind": "nucleic",
+          "residues": 12
+        },
+        {
+          "id": "B",
+          "kind": "nucleic",
+          "residues": 12
+        }
+      ],
       "residues": 24,
+      "nucleicResidues": 24,
+      "basePairs": 12,
       "polymerAtoms": 486,
       "hetAtoms": 0,
       "waters": 80,
@@ -361,7 +615,8 @@
       "timing": {
         "parseMs": 1,
         "bondMs": 1,
-        "surfaceMs": 42
+        "basePairMs": 1,
+        "surfaceMs": 45
       },
       "surface": {
         "triangles": 32212,
@@ -378,7 +633,16 @@
       "format": "PDB",
       "sourceBytes": 228825,
       "chains": 1,
+      "chainDetails": [
+        {
+          "id": "A",
+          "kind": "nucleic",
+          "residues": 76
+        }
+      ],
       "residues": 76,
+      "nucleicResidues": 76,
+      "basePairs": 22,
       "polymerAtoms": 1652,
       "hetAtoms": 9,
       "waters": 160,
@@ -401,8 +665,9 @@
       "maxRadius": 51.15,
       "timing": {
         "parseMs": 3,
-        "bondMs": 4,
-        "surfaceMs": 115
+        "bondMs": 5,
+        "basePairMs": 1,
+        "surfaceMs": 113
       },
       "surface": {
         "triangles": 66336,
@@ -410,6 +675,67 @@
         "gridSide": 128,
         "truncated": false,
         "areaA2": 10769
+      }
+    },
+    {
+      "id": "1AAY",
+      "fixture": "1AAY.pdb.gz",
+      "sha256": "cf95d8b4e2cb",
+      "format": "PDB",
+      "sourceBytes": 143775,
+      "chains": 3,
+      "chainDetails": [
+        {
+          "id": "B",
+          "kind": "nucleic",
+          "residues": 11
+        },
+        {
+          "id": "C",
+          "kind": "nucleic",
+          "residues": 11
+        },
+        {
+          "id": "A",
+          "kind": "protein",
+          "residues": 85
+        }
+      ],
+      "residues": 107,
+      "nucleicResidues": 22,
+      "basePairs": 10,
+      "polymerAtoms": 1157,
+      "hetAtoms": 3,
+      "waters": 148,
+      "ss": {
+        "H": 35,
+        "S": 12,
+        "C": 60
+      },
+      "ssSource": "records",
+      "elementsInferred": 0,
+      "elementsTotal": 1330,
+      "hetPromoted": 0,
+      "bFactor": {
+        "min": 15.11,
+        "max": 51.66,
+        "mean": 27.49
+      },
+      "bonds": 1226,
+      "radiusOfGyration": 15.78,
+      "maxRadius": 29.03,
+      "timing": {
+        "parseMs": 2,
+        "bondMs": 1,
+        "basePairMs": 0,
+        "surfaceMs": 89
+      },
+      "surface": {
+        "triangles": 60968,
+        "spacing": 0.595,
+        "gridSide": 104,
+        "truncated": false,
+        "areaA2": 7172
       }
     }
   ]

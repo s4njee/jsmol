@@ -1,5 +1,5 @@
 /*
- * corpus.ts — the ten structures this viewer is checked against (backlog3 2.1).
+ * corpus.ts — the fixture structures this viewer is checked against (backlog3 2.1).
  *
  * One list, two consumers. The sidebar dropdown offers these as a starting
  * point, and `scripts/snapshot.mjs` parses every one of them and records what
@@ -96,17 +96,22 @@ export const CORPUS: CorpusEntry[] = [
     id: '1BNA',
     name: 'B-DNA dodecamer',
     why: 'A short piece of double-helical DNA — the first one ever solved at atomic detail.',
-    tests: 'pure nucleic acid: the viewer cannot draw it yet, and should say so',
+    tests: 'base-plane fitting and duplex geometry: 12 paired bases in a two-strand DNA ladder',
     hasMap: true,
-    caveat: 'DNA and RNA are not drawn yet — this one comes up almost empty.',
   },
   {
     id: '1EHZ',
     name: 'Transfer RNA',
     why: 'The adaptor that reads the genetic code and carries the matching amino acid. An L-shaped piece of RNA studded with metal ions.',
-    tests: 'RNA with modified bases and bound metals, density map',
+    tests: 'RNA base-plane fitting, four tRNA stems, and inline modified nucleotides promoted from HETATM',
     hasMap: true,
-    caveat: 'RNA is not drawn yet — you will see the metals and little else.',
+  },
+  {
+    id: '1AAY',
+    name: 'Zinc-finger DNA complex',
+    why: 'A small DNA-bound zinc-finger protein: the protein grips the DNA helix with zinc-coordinated fingers.',
+    tests: 'mixed protein–DNA chain split, protein cartoon beside a DNA ladder, and zinc coordination',
+    hasMap: false,
   },
 ];
 

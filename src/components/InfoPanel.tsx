@@ -10,6 +10,7 @@ import { For, Show } from 'solid-js';
 import { state } from '../store';
 import { chainColor } from '../lib/colors';
 import { aminoAcidFor } from '../lib/aminoacids';
+import { nucleobaseFor } from '../lib/nucleobases';
 import StructureDiagram from './StructureDiagram';
 
 export default function InfoPanel() {
@@ -91,6 +92,23 @@ export default function InfoPanel() {
                 )}
               </Show>
 
+              <Show when={nucleobaseFor(sel().resName)} keyed fallback={null}>
+                {(base) => (
+                  <>
+                    <div style="display:flex;align-items:baseline;gap:6px;margin-top:2px">
+                      <span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;text-transform:uppercase;color:#8b7a65">Base</span>
+                      <span style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:#b6a692">{base.name} ({base.letter})</span>
+                    </div>
+                    <Show when={base.modified}>
+                      <div style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:#e8a83c">modified nucleotide — parent base shown</div>
+                    </Show>
+                    <div style="border:1px solid #2f241a;border-radius:7px;background:#0f0b08;padding:6px;overflow:hidden">
+                      <StructureDiagram smiles={base.smiles} />
+                    </div>
+                  </>
+                )}
+              </Show>
+
               <Show when={state.hover && !state.selection}>
                 <div style="font-size:10px;color:#e8a83c;font-family:'IBM Plex Mono',monospace">hover — click to pin</div>
               </Show>
@@ -109,7 +127,7 @@ export default function InfoPanel() {
                 <div style="display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;font-family:'IBM Plex Mono',monospace;font-size:11px">
                   <span class="swatch" style={{ background: chainColor(i(), state.protein!.chains.length) }}></span>
                   <span style="color:#b6a692">{c.id.trim() ? `Chain ${c.id}` : 'Single chain'}</span>
-                  <span style="color:#8b7a65">{c.residues.length} res</span>
+                  <span style="color:#8b7a65">{c.residues.length} {c.kind === 'nucleic' ? 'nt' : 'res'}</span>
                 </div>
               )}
             </For>

@@ -1,0 +1,1 @@
+- Prefers implementation reports written inline in the tasks file (e.g., tasks-DNA.md) directly below each story/epic, with acceptance criteria checkboxes updated to [x] when proven and per-story evidence included (commit hash, branch, files new/modified, build/snapshot verification). Confidence: 0.9

@@ -16,6 +16,68 @@ export const SS_COLORS: Record<'H' | 'S' | 'C', string> = {
   C: '#e8a83c', // coil / loop — amber
 };
 
+export const BASE_COLORS: Record<string, string> = {
+  A: '#ff9800', // adenine — orange
+  T: '#2196f3', // thymine — blue
+  U: '#2196f3', // uracil — thymine's RNA counterpart
+  G: '#4caf50', // guanine — green
+  C: '#f44336', // cytosine — red
+};
+
+export const MODIFIED_BASE_COLOR = '#9a948a';
+export const NUCLEIC_NOT_APPLICABLE_COLOR = '#9a948a';
+
+const BASE_BY_RESIDUE: Record<string, string> = {
+  A: 'A',
+  DA: 'A',
+  ADE: 'A',
+  T: 'T',
+  DT: 'T',
+  THY: 'T',
+  U: 'U',
+  DU: 'U',
+  URA: 'U',
+  G: 'G',
+  DG: 'G',
+  GUA: 'G',
+  C: 'C',
+  DC: 'C',
+  CYT: 'C',
+  PSU: 'U',
+  H2U: 'U',
+  '5MU': 'U',
+  '5MC': 'C',
+  OMC: 'C',
+  '1MA': 'A',
+  '2MG': 'G',
+  M2G: 'G',
+  '7MG': 'G',
+  OMG: 'G',
+  YYG: 'G',
+};
+const STANDARD_NUCLEOTIDE_NAMES = new Set([
+  'A', 'C', 'G', 'U', 'DA', 'DC', 'DG', 'DT', 'DU', 'ADE', 'CYT', 'GUA', 'THY', 'URA',
+]);
+
+/** Canonical parent base for a standard or recognised modified nucleotide. */
+export function baseLetter(resName: string): string | null {
+  return BASE_BY_RESIDUE[resName.trim().toUpperCase()] ?? null;
+}
+
+/** Base-identity colour, with honest grey fallback for an unknown modification. */
+export function baseColor(resName: string): string {
+  const base = baseLetter(resName);
+  return base ? BASE_COLORS[base] : MODIFIED_BASE_COLOR;
+}
+
+/** One-letter sequence display: modified bases are lowercase and unknowns stay `?`. */
+export function nucleotideDisplayLetter(resName: string): string {
+  const name = resName.trim().toUpperCase();
+  const base = baseLetter(name);
+  if (!base) return '?';
+  return STANDARD_NUCLEOTIDE_NAMES.has(name) ? base : base.toLowerCase();
+}
+
 export const ELEMENT_COLORS: Record<string, string> = {
   C: '#b6a692',
   N: '#0000ff', // nitrogen — primary blue
@@ -228,6 +290,13 @@ export function residueBFactor(res: Residue): number {
  * atoms directly from elementColor instead of using this).
  */
 export function residueColor(mode: ColorMode, res: Residue, ctx: ColorCtx): string {
+  if (res.kind === 'nucleic') {
+    if (mode === 'ss' || mode === 'base') return baseColor(res.name);
+    if (mode === 'hydrophobicity' || mode === 'charge' || mode === 'hydropathy') {
+      return NUCLEIC_NOT_APPLICABLE_COLOR;
+    }
+  }
+
   switch (mode) {
     case 'chain':
       return chainColor(ctx.chainIndex, ctx.chainCount);
@@ -249,13 +318,18 @@ export function residueColor(mode: ColorMode, res: Residue, ctx: ColorCtx): stri
 export function legendFor(mode: ColorMode, protein: Protein | null): LegendRow[] {
   if (!protein) return [];
   const rows: LegendRow[] = [];
+  const hasNucleic = protein.chains.some((chain) => chain.kind === 'nucleic');
+  const hasProtein = protein.chains.some((chain) => chain.kind !== 'nucleic');
 
-  if (mode === 'ss') {
-    rows.push(
-      { color: SS_COLORS.H, label: 'Helix' },
-      { color: SS_COLORS.S, label: 'Strand' },
-      { color: SS_COLORS.C, label: 'Coil / loop' },
-    );
+  if (mode === 'ss' || mode === 'base') {
+    if (hasProtein) {
+      rows.push(
+        { color: SS_COLORS.H, label: 'Helix' },
+        { color: SS_COLORS.S, label: 'Strand' },
+        { color: SS_COLORS.C, label: 'Coil / loop' },
+      );
+    }
+    if (hasNucleic) pushBaseLegendRows(rows, protein);
     const hasHet = protein.hetAtoms.some((a) => a.resName !== 'HOH' && a.resName !== 'WAT');
     if (hasHet) rows.push({ color: HET_COLOR, label: 'Ligand / hetero' });
   } else if (mode === 'chain') {
@@ -273,24 +347,33 @@ export function legendFor(mode: ColorMode, protein: Protein | null): LegendRow[]
     rows.push({ color: bfactorColor(0.5, 0, 1), label: 'Median' });
     rows.push({ color: bfactorColor(1, 0, 1), label: 'High B-factor (flexible)' });
   } else if (mode === 'hydrophobicity') {
-    rows.push(
-      { color: RESIDUE_CLASS_COLORS.hydrophobic, label: 'Hydrophobic' },
-      { color: RESIDUE_CLASS_COLORS.polar, label: 'Polar' },
-      { color: RESIDUE_CLASS_COLORS.acidic, label: 'Acidic' },
-      { color: RESIDUE_CLASS_COLORS.basic, label: 'Basic' },
-      { color: RESIDUE_CLASS_COLORS.special, label: 'Special (G · P · C)' },
-    );
+    if (hasProtein) {
+      rows.push(
+        { color: RESIDUE_CLASS_COLORS.hydrophobic, label: 'Hydrophobic' },
+        { color: RESIDUE_CLASS_COLORS.polar, label: 'Polar' },
+        { color: RESIDUE_CLASS_COLORS.acidic, label: 'Acidic' },
+        { color: RESIDUE_CLASS_COLORS.basic, label: 'Basic' },
+        { color: RESIDUE_CLASS_COLORS.special, label: 'Special (G · P · C)' },
+      );
+    }
+    if (hasNucleic) rows.push(nucleicNotApplicableRow());
   } else if (mode === 'charge') {
-    rows.push(
-      { color: '#d9654f', label: 'Acidic (−)' },
-      { color: '#7a9bd4', label: 'Basic (+)' },
-      { color: '#b6a692', label: 'Neutral' },
-    );
+    if (hasProtein) {
+      rows.push(
+        { color: '#d9654f', label: 'Acidic (−)' },
+        { color: '#7a9bd4', label: 'Basic (+)' },
+        { color: '#b6a692', label: 'Neutral' },
+      );
+    }
+    if (hasNucleic) rows.push(nucleicNotApplicableRow());
   } else if (mode === 'hydropathy') {
-    rows.push(
-      { color: hydropathyColor(4.5), label: 'Hydrophobic' },
-      { color: hydropathyColor(-4.5), label: 'Hydrophilic' },
-    );
+    if (hasProtein) {
+      rows.push(
+        { color: hydropathyColor(4.5), label: 'Hydrophobic' },
+        { color: hydropathyColor(-4.5), label: 'Hydrophilic' },
+      );
+    }
+    if (hasNucleic) rows.push(nucleicNotApplicableRow());
   } else {
     const seen: string[] = [];
     const push = (el: string) => {
@@ -305,4 +388,22 @@ export function legendFor(mode: ColorMode, protein: Protein | null): LegendRow[]
   }
 
   return rows;
+}
+
+function nucleicNotApplicableRow(): LegendRow {
+  return { color: NUCLEIC_NOT_APPLICABLE_COLOR, label: 'not defined for nucleotides' };
+}
+
+function pushBaseLegendRows(rows: LegendRow[], protein: Protein): void {
+  rows.push(
+    { color: BASE_COLORS.A, label: 'A · adenine' },
+    { color: BASE_COLORS.T, label: 'T · thymine' },
+    { color: BASE_COLORS.U, label: 'U · uracil' },
+    { color: BASE_COLORS.G, label: 'G · guanine' },
+    { color: BASE_COLORS.C, label: 'C · cytosine' },
+  );
+  const hasUnknown = protein.chains.some((chain) =>
+    chain.residues.some((residue) => residue.kind === 'nucleic' && baseLetter(residue.name) === null),
+  );
+  if (hasUnknown) rows.push({ color: MODIFIED_BASE_COLOR, label: 'modified / unknown base' });
 }

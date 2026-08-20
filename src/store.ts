@@ -7,6 +7,7 @@
 import { createStore } from 'solid-js/store';
 import type { ColorMode, ExportPresetId, FigureConfig, FxRow, HueMode, LegendRow, Representation, SelectionInfo, SolvationReadout, StatRow, SurfaceInfo } from './lib/types';
 import type { Protein, Provenance, Residue } from './lib/pdb';
+import { basePairsFor, type NucleicStyle } from './lib/nucleic';
 import { legendFor, residueBFactor } from './lib/colors';
 import { fetchStructure, searchRcsb } from './lib/rcsb';
 import type { SearchHit } from './lib/rcsb';
@@ -31,6 +32,9 @@ export interface AppState {
   atomsN: number;
   representation: Representation;
   colorMode: ColorMode;
+  hasNucleic: boolean;
+  nucleicStyle: NucleicStyle;
+  showBasePairs: boolean;
   selection: SelectionInfo | null;
   hover: SelectionInfo | null;
   legend: LegendRow[];
@@ -96,6 +100,9 @@ export const [state, setState] = createStore<AppState>({
   atomsN: 0,
   representation: 'cartoon',
   colorMode: 'ss',
+  hasNucleic: false,
+  nucleicStyle: 'ladder',
+  showBasePairs: false,
   selection: null,
   hover: null,
   legend: [],
@@ -152,6 +159,8 @@ function syncUrl(): void {
     loadedFromRcsb ? state.id : null,
     state.representation,
     state.colorMode,
+    state.nucleicStyle,
+    state.showBasePairs,
     state.selection ? { chain: state.selection.chain, num: state.selection.num } : null,
   );
   history.replaceState(null, '', qs ? `${location.pathname}?${qs}` : location.pathname);
@@ -166,6 +175,8 @@ export function initFromUrl(): void {
   const view = parseUrlView(location.search);
   if (view.rep) setRepresentation(view.rep);
   if (view.color) setColorMode(view.color);
+  if (view.nucleic) setNucleicStyle(view.nucleic);
+  if (view.pairs !== null) setShowBasePairs(view.pairs);
   if (view.sel) pendingUrlSel = view.sel;
   void loadById(view.pdb || DEFAULT_PDB_ID);
 }
@@ -193,6 +204,7 @@ function selectionInfo(r: Residue): SelectionInfo {
 
 function applyProtein(p: Protein): void {
   const residuesN = p.chains.reduce((n, c) => n + c.residues.length, 0);
+  const basePairCount = basePairsFor(p).length;
   const atomsN =
     p.chains.reduce((n, c) => n + c.residues.reduce((m, r) => m + r.atoms.length, 0), 0) +
     p.hetAtoms.filter((a) => a.resName !== 'HOH' && a.resName !== 'WAT').length;
@@ -224,6 +236,7 @@ function applyProtein(p: Protein): void {
     chainsN: p.chains.length,
     residuesN,
     atomsN,
+    hasNucleic: p.chains.some((chain) => chain.kind === 'nucleic'),
     selection: null,
     hover: null,
     solvationReadout: null,
@@ -233,6 +246,7 @@ function applyProtein(p: Protein): void {
       { label: 'Residues', value: residuesN, color: '#e8a83c' },
       { label: 'Atoms', value: atomsN, color: '#a78962' },
       { label: 'Resolution', value: p.resolution || '—', color: '#ffd98e' },
+      ...(basePairCount > 0 ? [{ label: 'Base pairs', value: basePairCount, color: '#e8a83c' }] : []),
     ],
   });
 
@@ -309,6 +323,16 @@ export function setColorMode(m: ColorMode): void {
   const mode: ColorMode = m === 'element' && state.representation !== 'ballstick' ? 'ss' : m;
   setState({ colorMode: mode });
   setState({ legend: legendFor(mode, state.protein) });
+  syncUrl();
+}
+
+export function setNucleicStyle(style: NucleicStyle): void {
+  setState({ nucleicStyle: style });
+  syncUrl();
+}
+
+export function setShowBasePairs(show: boolean): void {
+  setState({ showBasePairs: show });
   syncUrl();
 }
 

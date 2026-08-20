@@ -393,8 +393,17 @@ export function parsePdb(text: string, id?: string): Protein {
         break;
       }
       case 'SHEET': {
-        const chain = line.slice(19, 20).trim() || ' ';
-        ranges.push({ chain, start: fint(line.slice(21, 25)), end: fint(line.slice(33, 37)), ss: 'S' });
+        // SHEET does NOT share HELIX's column layout — its fields sit one
+        // column to the right. Copying HELIX's offsets here read the chain out
+        // of the *residue name* (GLY -> "Y", MET -> "T") and the start residue
+        // as "A  1", which fint turns into 0. The effect was not subtle: on a
+        // single-chain structure the bogus chain matched nothing and every
+        // strand silently became coil (1UBQ, a beta-grasp fold, came out with
+        // no sheet at all), while on a many-chain structure the stray letter
+        // sometimes *did* match a real chain and painted residues 0..end of it
+        // as strand. Found by backlog3 2.2.
+        const chain = line.slice(21, 22).trim() || ' ';
+        ranges.push({ chain, start: fint(line.slice(22, 26)), end: fint(line.slice(33, 37)), ss: 'S' });
         break;
       }
       case 'ATOM':

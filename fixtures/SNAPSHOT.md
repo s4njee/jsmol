@@ -1,6 +1,6 @@
 # Corpus snapshot
 
-What the parsers and geometry builders currently believe about each of the ten
+What the parsers and geometry builders currently believe about each structure in
 structures in [`src/lib/corpus.ts`](../src/lib/corpus.ts). Regenerate with:
 
 ```bash
@@ -15,35 +15,37 @@ silently.
 
 ## Composition
 
-| Structure | Format | Chains | Residues | Atoms | Ligand | Water | Bonds |
-|---|---|--:|--:|--:|--:|--:|--:|
-| `1AON` | PDB | 21 | 8,015 | 58,674 | 196 | 0 | 59,087 |
-| `1PRC` | PDB | 4 | 1,186 | 9,337 | 750 | 201 | 9,643 |
-| `1UBQ` | PDB | 1 | 76 | 602 | 0 | 58 | 608 |
-| `4HHB` | PDB | 4 | 574 | 4,384 | 174 | 221 | 4,475 |
-| `1CRN` | PDB | 1 | 46 | 327 | 0 | 0 | 334 |
-| `1L2Y` | PDB | 1 | 20 | 304 | 0 | 0 | 160 |
-| `12E8` | PDB | 4 | 870 | 6,662 | 0 | 767 | 6,820 |
-| `10JV` | mmCIF | 4 | 1,442 | 22,230 | 354 | 75 | 11,629 |
-| `1BNA` | PDB | 2 | 24 | 486 | 0 | 80 | 544 |
-| `1EHZ` | PDB | 1 | 76 | 1,652 | 9 | 160 | 1,845 |
+| Structure | Format | Chains (kind) | Residues | Nucleic residues | Atoms | Ligand | Water | Base pairs | Bonds |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `1AON` | PDB | 21 (A:protein, B:protein, C:protein, D:protein, E:protein, F:protein, G:protein, H:protein, I:protein, J:protein, K:protein, L:protein, M:protein, N:protein, O:protein, P:protein, Q:protein, R:protein, S:protein, T:protein, U:protein) | 8,015 | 0 | 58,674 | 196 | 0 | 0 | 59,087 |
+| `1PRC` | PDB | 4 (C:protein, L:protein, M:protein, H:protein) | 1,186 | 0 | 9,337 | 750 | 201 | 0 | 9,643 |
+| `1UBQ` | PDB | 1 (A:protein) | 76 | 0 | 602 | 0 | 58 | 0 | 608 |
+| `4HHB` | PDB | 4 (A:protein, B:protein, C:protein, D:protein) | 574 | 0 | 4,384 | 174 | 221 | 0 | 4,475 |
+| `1CRN` | PDB | 1 (A:protein) | 46 | 0 | 327 | 0 | 0 | 0 | 334 |
+| `1L2Y` | PDB | 1 (A:protein) | 20 | 0 | 304 | 0 | 0 | 0 | 160 |
+| `12E8` | PDB | 4 (L:protein, H:protein, M:protein, P:protein) | 870 | 0 | 6,662 | 0 | 767 | 0 | 6,820 |
+| `10JV` | mmCIF | 4 (A:protein, B:protein, C:protein, D:protein) | 1,442 | 0 | 22,230 | 354 | 75 | 0 | 11,629 |
+| `1BNA` | PDB | 2 (A:nucleic, B:nucleic) | 24 | 24 | 486 | 0 | 80 | 12 | 544 |
+| `1EHZ` | PDB | 1 (A:nucleic) | 76 | 76 | 1,652 | 9 | 160 | 22 | 1,845 |
+| `1AAY` | PDB | 3 (B:nucleic, C:nucleic, A:protein) | 107 | 22 | 1,157 | 3 | 148 | 10 | 1,226 |
 
 ## What had to be guessed
 
-Both columns are the provenance record the parsers now carry (backlog3 1.6).
+The chain kind, nucleic count, promotion count, and base-pair count are derived from the same parser and geometric heuristics used by the viewer. `not-applicable` means the structure has no protein chain, so protein secondary structure was not a meaningful quantity to estimate.
 
-| Structure | Secondary structure | Helix | Sheet | Coil | Elements guessed |
-|---|---|--:|--:|--:|--:|
-| `1AON` | from file | 48% | 14% | 39% | 0 / 58,870 |
-| `1PRC` | from file | 57% | 1% | 42% | 0 / 10,288 |
-| `1UBQ` | from file | 21% | 0% | 79% | 0 / 660 |
-| `4HHB` | from file | 78% | 0% | 22% | 0 / 4,779 |
-| `1CRN` | from file | 46% | 0% | 54% | 0 / 327 |
-| `1L2Y` | from file | 75% | 0% | 25% | 0 / 304 |
-| `12E8` | from file | 7% | 28% | 64% | 0 / 7,429 |
-| `10JV` | from file | 45% | 23% | 32% | 0 / 22,659 |
-| `1BNA` | n/a | — | — | — | 0 / 566 |
-| `1EHZ` | n/a | — | — | — | 0 / 1,821 |
+| Structure | Secondary structure | Helix | Sheet | Coil | Elements guessed | HETATM promoted |
+|---|---|--:|--:|--:|--:|--:|
+| `1AON` | from file | 48% | 14% | 38% | 0 / 58,870 | 0 |
+| `1PRC` | from file | 57% | 7% | 36% | 0 / 10,288 | 0 |
+| `1UBQ` | from file | 21% | 43% | 36% | 0 / 660 | 0 |
+| `4HHB` | from file | 78% | 0% | 22% | 0 / 4,779 | 0 |
+| `1CRN` | from file | 46% | 17% | 37% | 0 / 327 | 0 |
+| `1L2Y` | from file | 75% | 0% | 25% | 0 / 304 | 0 |
+| `12E8` | from file | 7% | 47% | 46% | 0 / 7,429 | 0 |
+| `10JV` | from file | 45% | 23% | 32% | 0 / 22,659 | 0 |
+| `1BNA` | n/a | — | — | — | 0 / 566 | 0 |
+| `1EHZ` | n/a | — | — | — | 0 / 1,821 | 14 |
+| `1AAY` | from file | 33% | 11% | 56% | 0 / 1,330 | 0 |
 
 ## Geometry and surface
 
@@ -63,6 +65,7 @@ It is here because it moves whenever the surface builder changes.
 | `10JV` | 35.23 | 55.93 | 25.23 / 51.56 / 146.18 | 0.90 | 172,160 | 46,035 |
 | `1BNA` | 13.14 | 22.79 | 29.89 / 37.37 / 46.57 | 0.60 | 32,212 | 3,813 |
 | `1EHZ` | 23.05 | 51.15 | 28.96 / 50.72 / 100.13 | 0.69 | 66,336 | 10,769 |
+| `1AAY` | 15.78 | 29.03 | 15.11 / 27.49 / 51.66 | 0.59 | 60,968 | 7,172 |
 
 ## Cost
 
@@ -72,24 +75,30 @@ synchronously on the main thread in the browser, which is what backlog 6.2 is
 about — and the parse column is why the default structure takes a visible
 moment to appear.
 
-| Structure | Parse | Bonds | Surface |
-|---|--:|--:|--:|
-| `1AON` | 90 ms | 69 ms | 340 ms |
-| `1PRC` | 16 ms | 17 ms | 177 ms |
-| `1UBQ` | 1 ms | 1 ms | 62 ms |
-| `4HHB` | 4 ms | 4 ms | 252 ms |
-| `1CRN` | 0 ms | 0 ms | 46 ms |
-| `1L2Y` | 3 ms | 0 ms | 15 ms |
-| `12E8` | 7 ms | 6 ms | 147 ms |
-| `10JV` | 107 ms | 11 ms | 246 ms |
-| `1BNA` | 1 ms | 1 ms | 42 ms |
-| `1EHZ` | 3 ms | 4 ms | 115 ms |
+Timings are deliberately excluded from `--check`: they move with the machine.
+They are recorded because scale is the thing this table is for. Base pairs is
+here because it did not used to be: detection was an all-pairs scan that also
+re-fitted a base plane inside the inner loop, which no fixture is large enough
+to expose — the corpus tops out at 76 nucleotides, and a 4,700-nucleotide
+ribosome took ~18 s. If this column ever grows faster than the nucleotide
+count, the spatial hash in `detectBasePairs` has been lost again.
 
-## Known-bad entries
+| Structure | Parse | Bonds | Base pairs | Surface |
+|---|--:|--:|--:|--:|
+| `1AON` | 94 ms | 62 ms | 0 ms | 309 ms |
+| `1PRC` | 16 ms | 19 ms | 0 ms | 178 ms |
+| `1UBQ` | 3 ms | 1 ms | 0 ms | 63 ms |
+| `4HHB` | 4 ms | 3 ms | 0 ms | 249 ms |
+| `1CRN` | 0 ms | 0 ms | 0 ms | 47 ms |
+| `1L2Y` | 3 ms | 0 ms | 0 ms | 15 ms |
+| `12E8` | 6 ms | 5 ms | 0 ms | 147 ms |
+| `10JV` | 128 ms | 10 ms | 0 ms | 253 ms |
+| `1BNA` | 1 ms | 1 ms | 1 ms | 45 ms |
+| `1EHZ` | 3 ms | 5 ms | 1 ms | 113 ms |
+| `1AAY` | 2 ms | 1 ms | 0 ms | 89 ms |
 
-Three of the ten are in the corpus because the viewer handles them *badly*, and
-their numbers should be read as a description of the bug rather than of the
-structure. `1BNA` and `1EHZ` are nucleic acids, which the cartoon builder cannot
-draw at all (backlog 6.4) — their residue counts are real but nothing reaches
-the screen. `1AON` is the size ceiling, and is the current default precisely so
-that its cost is felt rather than filed.
+## Structure notes
+
+`1AAY` is the mixed protein–DNA entry and exercises the chain split. `1AON` is
+the size ceiling, and is the current default precisely so that its cost is felt
+rather than filed.

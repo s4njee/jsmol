@@ -27,7 +27,7 @@ import { loadViewer, fixtureName, FIXTURES } from './harness.mjs';
 const check = process.argv.includes('--check');
 const noSurface = process.argv.includes('--no-surface');
 
-const { CORPUS, parseStructure, computeBonds, buildSurface, residueBFactor } = await loadViewer();
+const { CORPUS, parseStructure, computeBonds, buildSurface, residueBFactor, detectBasePairs } = await loadViewer();
 
 /** Same van der Waals radii the viewer uses for its surface. */
 const VDW = { H: 1.1, C: 1.7, N: 1.55, O: 1.52, F: 1.47, P: 1.8, S: 1.8, CL: 1.75, FE: 2.0, ZN: 1.39, MG: 1.73, NA: 2.27, K: 2.75, CA: 2.31 };
@@ -103,6 +103,10 @@ function measure(entry) {
   const bonds = computeBonds(polymerAtoms).length;
   const bondMs = Math.round(performance.now() - tB);
 
+  const tP = performance.now();
+  const basePairs = detectBasePairs(p.chains.filter((chain) => chain.kind === 'nucleic')).length;
+  const basePairMs = Math.round(performance.now() - tP);
+
   const out = {
     id: entry.id,
     fixture: fixtureName(entry),
@@ -110,7 +114,10 @@ function measure(entry) {
     format: entry.cifOnly ? 'mmCIF' : 'PDB',
     sourceBytes: text.length,
     chains: p.chains.length,
+    chainDetails: p.chains.map((chain) => ({ id: chain.id, kind: chain.kind, residues: chain.residues.length })),
     residues: residues.length,
+    nucleicResidues: residues.filter((residue) => residue.kind === 'nucleic').length,
+    basePairs,
     polymerAtoms: polymerAtoms.length,
     hetAtoms: het.length,
     waters: waters.length,
@@ -127,7 +134,7 @@ function measure(entry) {
     bonds,
     radiusOfGyration: +rg.toFixed(2),
     maxRadius: +Math.sqrt(maxR).toFixed(2),
-    timing: { parseMs, bondMs },
+    timing: { parseMs, bondMs, basePairMs },
   };
 
   if (!noSurface && heavy.length) {
@@ -170,7 +177,7 @@ const pct = (v, t) => (t ? ((100 * v) / t).toFixed(0) : '0');
 const md = [
   '# Corpus snapshot',
   '',
-  'What the parsers and geometry builders currently believe about each of the ten',
+  'What the parsers and geometry builders currently believe about each structure in',
   'structures in [`src/lib/corpus.ts`](../src/lib/corpus.ts). Regenerate with:',
   '',
   '```bash',
@@ -185,25 +192,25 @@ const md = [
   '',
   '## Composition',
   '',
-  '| Structure | Format | Chains | Residues | Atoms | Ligand | Water | Bonds |',
-  '|---|---|--:|--:|--:|--:|--:|--:|',
+  '| Structure | Format | Chains (kind) | Residues | Nucleic residues | Atoms | Ligand | Water | Base pairs | Bonds |',
+  '|---|---|---:|---:|---:|---:|---:|---:|---:|---:|',
   ...entries.map(
     (e) =>
-      `| \`${e.id}\` | ${e.format} | ${e.chains} | ${e.residues.toLocaleString()} | ${e.polymerAtoms.toLocaleString()} | ${e.hetAtoms.toLocaleString()} | ${e.waters.toLocaleString()} | ${e.bonds.toLocaleString()} |`,
+      `| \`${e.id}\` | ${e.format} | ${e.chains} (${e.chainDetails.map((c) => `${c.id || '?'}:${c.kind}`).join(', ')}) | ${e.residues.toLocaleString()} | ${e.nucleicResidues.toLocaleString()} | ${e.polymerAtoms.toLocaleString()} | ${e.hetAtoms.toLocaleString()} | ${e.waters.toLocaleString()} | ${e.basePairs.toLocaleString()} | ${e.bonds.toLocaleString()} |`,
   ),
   '',
   '## What had to be guessed',
   '',
-  'Both columns are the provenance record the parsers now carry (backlog3 1.6).',
+  'The chain kind, nucleic count, promotion count, and base-pair count are derived from the same parser and geometric heuristics used by the viewer. `not-applicable` means the structure has no protein chain, so protein secondary structure was not a meaningful quantity to estimate.',
   '',
-  '| Structure | Secondary structure | Helix | Sheet | Coil | Elements guessed |',
-  '|---|---|--:|--:|--:|--:|',
+  '| Structure | Secondary structure | Helix | Sheet | Coil | Elements guessed | HETATM promoted |',
+  '|---|---|--:|--:|--:|--:|--:|',
   ...entries.map((e) => {
     if (e.ssSource === 'not-applicable') {
-      return `| \`${e.id}\` | n/a | — | — | — | ${e.elementsInferred.toLocaleString()} / ${e.elementsTotal.toLocaleString()} |`;
+      return `| \`${e.id}\` | n/a | — | — | — | ${e.elementsInferred.toLocaleString()} / ${e.elementsTotal.toLocaleString()} | ${e.hetPromoted.toLocaleString()} |`;
     }
     const t = e.residues || 1;
-    return `| \`${e.id}\` | ${e.ssSource === 'estimated' ? '**estimated**' : 'from file'} | ${pct(e.ss.H, t)}% | ${pct(e.ss.S, t)}% | ${pct(e.ss.C, t)}% | ${e.elementsInferred.toLocaleString()} / ${e.elementsTotal.toLocaleString()} |`;
+    return `| \`${e.id}\` | ${e.ssSource === 'estimated' ? '**estimated**' : 'from file'} | ${pct(e.ss.H, t)}% | ${pct(e.ss.S, t)}% | ${pct(e.ss.C, t)}% | ${e.elementsInferred.toLocaleString()} / ${e.elementsTotal.toLocaleString()} | ${e.hetPromoted.toLocaleString()} |`;
   }),
   '',
   '## Geometry and surface',
@@ -227,20 +234,25 @@ const md = [
   'about — and the parse column is why the default structure takes a visible',
   'moment to appear.',
   '',
-  '| Structure | Parse | Bonds | Surface |',
-  '|---|--:|--:|--:|',
+  'Timings are deliberately excluded from `--check`: they move with the machine.',
+  'They are recorded because scale is the thing this table is for. Base pairs is',
+  'here because it did not used to be: detection was an all-pairs scan that also',
+  're-fitted a base plane inside the inner loop, which no fixture is large enough',
+  'to expose — the corpus tops out at 76 nucleotides, and a 4,700-nucleotide',
+  'ribosome took ~18 s. If this column ever grows faster than the nucleotide',
+  'count, the spatial hash in `detectBasePairs` has been lost again.',
+  '',
+  '| Structure | Parse | Bonds | Base pairs | Surface |',
+  '|---|--:|--:|--:|--:|',
   ...entries.map(
-    (e) => `| \`${e.id}\` | ${e.timing.parseMs} ms | ${e.timing.bondMs} ms | ${e.timing.surfaceMs != null ? e.timing.surfaceMs + ' ms' : '—'} |`,
+    (e) => `| \`${e.id}\` | ${e.timing.parseMs} ms | ${e.timing.bondMs} ms | ${e.timing.basePairMs} ms | ${e.timing.surfaceMs != null ? e.timing.surfaceMs + ' ms' : '—'} |`,
   ),
   '',
-  '## Known-bad entries',
+  '## Structure notes',
   '',
-  'Three of the ten are in the corpus because the viewer handles them *badly*, and',
-  'their numbers should be read as a description of the bug rather than of the',
-  'structure. `1BNA` and `1EHZ` are nucleic acids, which the cartoon builder cannot',
-  'draw at all (backlog 6.4) — their residue counts are real but nothing reaches',
-  'the screen. `1AON` is the size ceiling, and is the current default precisely so',
-  'that its cost is felt rather than filed.',
+  '`1AAY` is the mixed protein–DNA entry and exercises the chain split. `1AON` is',
+  'the size ceiling, and is the current default precisely so that its cost is felt',
+  'rather than filed.',
   '',
 ].join('\n');
 

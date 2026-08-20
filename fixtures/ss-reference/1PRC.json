@@ -1,0 +1,649 @@
+{
+  "id": "1PRC",
+  "source": "https://www.ebi.ac.uk/pdbe/api/pdb/entry/secondary_structure/1prc",
+  "chains": {
+    "C": [
+      {
+        "ss": "H",
+        "start": 3,
+        "end": 4
+      },
+      {
+        "ss": "H",
+        "start": 25,
+        "end": 34
+      },
+      {
+        "ss": "H",
+        "start": 35,
+        "end": 37
+      },
+      {
+        "ss": "H",
+        "start": 39,
+        "end": 44
+      },
+      {
+        "ss": "H",
+        "start": 52,
+        "end": 55
+      },
+      {
+        "ss": "H",
+        "start": 67,
+        "end": 81
+      },
+      {
+        "ss": "H",
+        "start": 87,
+        "end": 89
+      },
+      {
+        "ss": "H",
+        "start": 102,
+        "end": 120
+      },
+      {
+        "ss": "H",
+        "start": 122,
+        "end": 125
+      },
+      {
+        "ss": "H",
+        "start": 132,
+        "end": 136
+      },
+      {
+        "ss": "H",
+        "start": 159,
+        "end": 161
+      },
+      {
+        "ss": "H",
+        "start": 169,
+        "end": 171
+      },
+      {
+        "ss": "H",
+        "start": 172,
+        "end": 177
+      },
+      {
+        "ss": "H",
+        "start": 189,
+        "end": 189
+      },
+      {
+        "ss": "H",
+        "start": 190,
+        "end": 194
+      },
+      {
+        "ss": "H",
+        "start": 217,
+        "end": 219
+      },
+      {
+        "ss": "H",
+        "start": 221,
+        "end": 222
+      },
+      {
+        "ss": "H",
+        "start": 224,
+        "end": 239
+      },
+      {
+        "ss": "H",
+        "start": 244,
+        "end": 247
+      },
+      {
+        "ss": "H",
+        "start": 262,
+        "end": 277
+      },
+      {
+        "ss": "H",
+        "start": 278,
+        "end": 282
+      },
+      {
+        "ss": "H",
+        "start": 283,
+        "end": 286
+      },
+      {
+        "ss": "H",
+        "start": 291,
+        "end": 293
+      },
+      {
+        "ss": "H",
+        "start": 299,
+        "end": 301
+      },
+      {
+        "ss": "H",
+        "start": 305,
+        "end": 309
+      },
+      {
+        "ss": "H",
+        "start": 315,
+        "end": 318
+      },
+      {
+        "ss": "H",
+        "start": 326,
+        "end": 328
+      },
+      {
+        "ss": "S",
+        "start": 8,
+        "end": 9
+      },
+      {
+        "ss": "S",
+        "start": 22,
+        "end": 23
+      },
+      {
+        "ss": "S",
+        "start": 146,
+        "end": 146
+      },
+      {
+        "ss": "S",
+        "start": 211,
+        "end": 211
+      },
+      {
+        "ss": "S",
+        "start": 248,
+        "end": 248
+      },
+      {
+        "ss": "S",
+        "start": 257,
+        "end": 257
+      },
+      {
+        "ss": "S",
+        "start": 260,
+        "end": 260
+      },
+      {
+        "ss": "S",
+        "start": 302,
+        "end": 302
+      }
+    ],
+    "L": [
+      {
+        "ss": "H",
+        "start": 7,
+        "end": 9
+      },
+      {
+        "ss": "H",
+        "start": 19,
+        "end": 21
+      },
+      {
+        "ss": "H",
+        "start": 33,
+        "end": 53
+      },
+      {
+        "ss": "H",
+        "start": 71,
+        "end": 73
+      },
+      {
+        "ss": "H",
+        "start": 80,
+        "end": 82
+      },
+      {
+        "ss": "H",
+        "start": 84,
+        "end": 111
+      },
+      {
+        "ss": "H",
+        "start": 116,
+        "end": 129
+      },
+      {
+        "ss": "H",
+        "start": 130,
+        "end": 134
+      },
+      {
+        "ss": "H",
+        "start": 135,
+        "end": 139
+      },
+      {
+        "ss": "H",
+        "start": 142,
+        "end": 144
+      },
+      {
+        "ss": "H",
+        "start": 152,
+        "end": 162
+      },
+      {
+        "ss": "H",
+        "start": 167,
+        "end": 169
+      },
+      {
+        "ss": "H",
+        "start": 171,
+        "end": 198
+      },
+      {
+        "ss": "H",
+        "start": 204,
+        "end": 206
+      },
+      {
+        "ss": "H",
+        "start": 209,
+        "end": 220
+      },
+      {
+        "ss": "H",
+        "start": 226,
+        "end": 249
+      },
+      {
+        "ss": "H",
+        "start": 259,
+        "end": 262
+      },
+      {
+        "ss": "H",
+        "start": 264,
+        "end": 267
+      },
+      {
+        "ss": "S",
+        "start": 2,
+        "end": 2
+      },
+      {
+        "ss": "S",
+        "start": 11,
+        "end": 11
+      },
+      {
+        "ss": "S",
+        "start": 25,
+        "end": 26
+      },
+      {
+        "ss": "S",
+        "start": 29,
+        "end": 30
+      },
+      {
+        "ss": "S",
+        "start": 65,
+        "end": 66
+      },
+      {
+        "ss": "S",
+        "start": 148,
+        "end": 149
+      },
+      {
+        "ss": "S",
+        "start": 251,
+        "end": 251
+      },
+      {
+        "ss": "S",
+        "start": 255,
+        "end": 255
+      }
+    ],
+    "M": [
+      {
+        "ss": "H",
+        "start": 3,
+        "end": 5
+      },
+      {
+        "ss": "H",
+        "start": 25,
+        "end": 27
+      },
+      {
+        "ss": "H",
+        "start": 38,
+        "end": 40
+      },
+      {
+        "ss": "H",
+        "start": 52,
+        "end": 76
+      },
+      {
+        "ss": "H",
+        "start": 81,
+        "end": 87
+      },
+      {
+        "ss": "H",
+        "start": 88,
+        "end": 90
+      },
+      {
+        "ss": "H",
+        "start": 94,
+        "end": 96
+      },
+      {
+        "ss": "H",
+        "start": 107,
+        "end": 111
+      },
+      {
+        "ss": "H",
+        "start": 112,
+        "end": 137
+      },
+      {
+        "ss": "H",
+        "start": 143,
+        "end": 156
+      },
+      {
+        "ss": "H",
+        "start": 157,
+        "end": 161
+      },
+      {
+        "ss": "H",
+        "start": 162,
+        "end": 166
+      },
+      {
+        "ss": "H",
+        "start": 169,
+        "end": 171
+      },
+      {
+        "ss": "H",
+        "start": 179,
+        "end": 190
+      },
+      {
+        "ss": "H",
+        "start": 194,
+        "end": 196
+      },
+      {
+        "ss": "H",
+        "start": 198,
+        "end": 223
+      },
+      {
+        "ss": "H",
+        "start": 225,
+        "end": 227
+      },
+      {
+        "ss": "H",
+        "start": 232,
+        "end": 237
+      },
+      {
+        "ss": "H",
+        "start": 241,
+        "end": 254
+      },
+      {
+        "ss": "H",
+        "start": 260,
+        "end": 284
+      },
+      {
+        "ss": "H",
+        "start": 292,
+        "end": 298
+      },
+      {
+        "ss": "H",
+        "start": 310,
+        "end": 311
+      },
+      {
+        "ss": "H",
+        "start": 315,
+        "end": 317
+      },
+      {
+        "ss": "S",
+        "start": 12,
+        "end": 13
+      },
+      {
+        "ss": "S",
+        "start": 28,
+        "end": 29
+      },
+      {
+        "ss": "S",
+        "start": 33,
+        "end": 34
+      },
+      {
+        "ss": "S",
+        "start": 45,
+        "end": 46
+      },
+      {
+        "ss": "S",
+        "start": 49,
+        "end": 50
+      },
+      {
+        "ss": "S",
+        "start": 93,
+        "end": 93
+      },
+      {
+        "ss": "S",
+        "start": 175,
+        "end": 175
+      },
+      {
+        "ss": "S",
+        "start": 285,
+        "end": 285
+      },
+      {
+        "ss": "S",
+        "start": 289,
+        "end": 289
+      },
+      {
+        "ss": "S",
+        "start": 312,
+        "end": 312
+      }
+    ],
+    "H": [
+      {
+        "ss": "H",
+        "start": 12,
+        "end": 25
+      },
+      {
+        "ss": "H",
+        "start": 26,
+        "end": 32
+      },
+      {
+        "ss": "H",
+        "start": 33,
+        "end": 35
+      },
+      {
+        "ss": "H",
+        "start": 56,
+        "end": 60
+      },
+      {
+        "ss": "H",
+        "start": 70,
+        "end": 70
+      },
+      {
+        "ss": "H",
+        "start": 107,
+        "end": 110
+      },
+      {
+        "ss": "H",
+        "start": 113,
+        "end": 115
+      },
+      {
+        "ss": "H",
+        "start": 146,
+        "end": 146
+      },
+      {
+        "ss": "H",
+        "start": 155,
+        "end": 155
+      },
+      {
+        "ss": "H",
+        "start": 198,
+        "end": 200
+      },
+      {
+        "ss": "H",
+        "start": 215,
+        "end": 218
+      },
+      {
+        "ss": "H",
+        "start": 222,
+        "end": 224
+      },
+      {
+        "ss": "H",
+        "start": 232,
+        "end": 248
+      },
+      {
+        "ss": "S",
+        "start": 2,
+        "end": 2
+      },
+      {
+        "ss": "S",
+        "start": 5,
+        "end": 7
+      },
+      {
+        "ss": "S",
+        "start": 10,
+        "end": 11
+      },
+      {
+        "ss": "S",
+        "start": 44,
+        "end": 44
+      },
+      {
+        "ss": "S",
+        "start": 66,
+        "end": 69
+      },
+      {
+        "ss": "S",
+        "start": 75,
+        "end": 78
+      },
+      {
+        "ss": "S",
+        "start": 90,
+        "end": 92
+      },
+      {
+        "ss": "S",
+        "start": 101,
+        "end": 103
+      },
+      {
+        "ss": "S",
+        "start": 124,
+        "end": 124
+      },
+      {
+        "ss": "S",
+        "start": 126,
+        "end": 126
+      },
+      {
+        "ss": "S",
+        "start": 132,
+        "end": 132
+      },
+      {
+        "ss": "S",
+        "start": 134,
+        "end": 136
+      },
+      {
+        "ss": "S",
+        "start": 144,
+        "end": 145
+      },
+      {
+        "ss": "S",
+        "start": 156,
+        "end": 158
+      },
+      {
+        "ss": "S",
+        "start": 164,
+        "end": 174
+      },
+      {
+        "ss": "S",
+        "start": 179,
+        "end": 187
+      },
+      {
+        "ss": "S",
+        "start": 193,
+        "end": 197
+      },
+      {
+        "ss": "S",
+        "start": 202,
+        "end": 203
+      },
+      {
+        "ss": "S",
+        "start": 208,
+        "end": 209
+      },
+      {
+        "ss": "S",
+        "start": 231,
+        "end": 231
+      }
+    ]
+  }
+}

@@ -12,7 +12,7 @@
 import type { ExportPreset, ExportPresetId } from './types.js';
 import type { AppState } from '../store.js';
 import { aminoAcidFor } from './aminoacids.js';
-import { residueColor } from './colors.js';
+import { nucleotideDisplayLetter, residueColor } from './colors.js';
 
 export const EXPORT_PRESETS: ExportPreset[] = [
   {
@@ -202,8 +202,9 @@ export function generateFigureCaption(state: AppState): string {
   // Representation description
   const repDescriptions: Record<string, string> = {
     cartoon: 'secondary structure cartoon ribbon (α-helices as spirals, β-strands as arrows, coils as smooth loops)',
-    backbone: 'polypeptide backbone Cα atomic trace',
-    tube: 'uniform circular tube tracing backbone Cα coordinates',
+    backbone: 'backbone trace (Cα for protein chains, P/C3′ anchors for nucleic-acid chains)',
+    tube: 'uniform circular tube tracing protein Cα or nucleic-acid backbone anchors',
+    wireframe: 'wireframe representation of the selected molecular geometry',
     spheres: 'space-filling Van der Waals spheres for all non-hydrogen atoms',
     ballstick: 'ball-and-stick model showing atom spheres and covalent bonds',
     surface: 'Gaussian molecular surface (solvent-accessible envelope)',
@@ -213,6 +214,7 @@ export function generateFigureCaption(state: AppState): string {
   // Color scheme description
   const colorDescriptions: Record<string, string> = {
     ss: 'secondary structure (magenta α-helices, cyan β-strands, brown unstructured loops)',
+    base: 'nucleobase identity (adenine orange, thymine/uracil blue, guanine green, cytosine red)',
     chain: `chain identity (${p.chains.length > 1 ? `unique color per chain: ${chainList}` : 'single chain'})`,
     residue: 'amino acid residue property (hydrophobic, polar, basic, acidic, aromatic)',
     element: 'chemical element (CPK: carbon dark grey, nitrogen blue, oxygen red, sulfur yellow, phosphorus orange)',
@@ -223,7 +225,9 @@ export function generateFigureCaption(state: AppState): string {
   const colorText = colorDescriptions[state.colorMode] ?? `${state.colorMode} color scheme`;
 
   // Secondary structure source provenance
-  const ssSourceText = p.provenance?.ssSource === 'records'
+  const ssSourceText = p.provenance?.ssSource === 'not-applicable'
+    ? 'secondary structure not applicable (the entry has no protein chains)'
+    : p.provenance?.ssSource === 'records'
     ? 'secondary structure assignments from deposited PDB HELIX/SHEET records'
     : 'secondary structure geometrically estimated from backbone Cα-Cα-Cα-Cα dihedral angles';
 
@@ -247,7 +251,7 @@ export function generateFigureCaption(state: AppState): string {
 
   const sentences: string[] = [
     `Figure 1. Three-dimensional structure of ${title} (PDB ID: ${id}; ${method}${resolution ? ` ${resolution}` : ''}${depDate}).`,
-    `The model contains ${p.chains.length} polypeptide chain${p.chains.length === 1 ? '' : 's'} (${chainList}) comprising ${totalRes.toLocaleString()} residues and ${totalAtoms.toLocaleString()} atoms.`,
+    `The model contains ${p.chains.length} polymer chain${p.chains.length === 1 ? '' : 's'} (${chainList}) comprising ${totalRes.toLocaleString()} residues and ${totalAtoms.toLocaleString()} atoms.`,
     `Structure displayed in ${repText}, colored by ${colorText}; ${ssSourceText}.`,
     `Omitted / hidden elements: ${hidden.join('; ')}.`,
     projText,
@@ -331,7 +335,7 @@ export function generateSequenceStripSvg(state: AppState): string {
           bMax: state.bMax,
         };
         const col = residueColor(state.colorMode, res, ctx);
-        const letter = aminoAcidFor(res.name)?.one ?? '?';
+        const letter = aminoAcidFor(res.name)?.one ?? nucleotideDisplayLetter(res.name);
         const isSel = state.selection?.chain === res.chain && state.selection?.num === res.num;
 
         if (isSel) {

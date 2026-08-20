@@ -19,11 +19,14 @@ import Panel from './Panel';
 import Rdf from './Rdf';
 import { T_REF, T_MELT, bindScale } from '../lib/solvation/calibration';
 import type { ColorMode, Representation } from '../lib/types';
+import type { NucleicStyle } from '../lib/nucleic';
 import { CORPUS, corpusEntry } from '../lib/corpus';
 import {
   state,
   setRepresentation,
   setColorMode,
+  setNucleicStyle,
+  setShowBasePairs,
   loadById,
   requestToggleHue,
   requestRestartHue,
@@ -62,6 +65,7 @@ const REPS = [
 
 const COLOR_MODES = [
   { id: 'ss', name: 'Secondary structure', note: 'helix · strand · coil' },
+  { id: 'base', name: 'Base identity', note: 'nucleic acids only' },
   { id: 'chain', name: 'Chain', note: 'per polymer chain' },
   { id: 'rainbow', name: 'Rainbow N→C', note: 'along the sequence' },
   { id: 'bfactor', name: 'B-factor', note: 'blue → red' },
@@ -79,6 +83,7 @@ const COLOR_MODES = [
  */
 const LEGEND_UNITS: Partial<Record<ColorMode, string>> = {
   ss: 'Colour marks the shape each part of the chain folds into — no numbers involved.',
+  base: 'Colour marks nucleobase identity (A, T, U, G or C); proteins retain their secondary-structure colours.',
   rainbow: 'Colour follows position along the chain, from the start of the protein to the end.',
   bfactor:
     'How much each atom wobbles or is blurred in the experiment, in Å². Red is the most blurred part of THIS structure and blue the least — the scale resets for every structure, so colours cannot be compared between them.',
@@ -197,6 +202,30 @@ export default function Sidebar() {
           {(caveat) => <div class="calib-note" style="color:#e8a83c">{caveat()}</div>}
         </Show>
       </div>
+
+      <Show when={state.hasNucleic}>
+        <div class="core">
+          <div class="core-label">Nucleic acid</div>
+          <select
+            class="field"
+            value={state.nucleicStyle}
+            onChange={(e) => setNucleicStyle(e.currentTarget.value as NucleicStyle)}
+          >
+            <option value="ladder">Ladder — bases + backbone</option>
+            <option value="backbone">Backbone only — trace</option>
+            <option value="sticks">Sticks — atoms + bonds</option>
+          </select>
+          <label style="display:flex;align-items:center;gap:7px;font-size:11px;color:#8b7a65;cursor:pointer">
+            <input
+              type="checkbox"
+              checked={state.showBasePairs}
+              onChange={(e) => setShowBasePairs(e.currentTarget.checked)}
+            />
+            Show base pairs
+          </label>
+          <MethodNote id="nucleic" />
+        </div>
+      </Show>
 
       <div class="core">
         <div class="core-label">Draw as</div>

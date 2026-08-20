@@ -9,7 +9,10 @@
     "preview": "vite preview",
     "fixtures": "node scripts/fixtures.mjs",
     "snapshot": "node scripts/snapshot.mjs",
-    "snapshot:check": "node scripts/snapshot.mjs --check"
+    "snapshot:check": "node scripts/snapshot.mjs --check",
+    "ss-reference": "node scripts/ss-reference.mjs",
+    "ss-agreement": "node scripts/ss-agreement.mjs",
+    "ss-agreement:check": "node scripts/ss-agreement.mjs --check"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.11.2",

@@ -52,6 +52,8 @@ export default function Canvas() {
     if (!viewer) return;
     viewer.setRepresentation(state.representation);
     viewer.setColorMode(state.colorMode);
+    viewer.setNucleicStyle(state.nucleicStyle);
+    viewer.setShowBasePairs(state.showBasePairs);
   });
 
   // Start/Stop + Restart buttons: forward each click to the viewer's hue machine.

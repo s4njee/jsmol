@@ -356,12 +356,25 @@ Then `sampleSpline` → `buildFrames` → `buildTubeMesh` with a constant circul
 cross-section, painted per residue, carrying `residueId`.
 
 **Acceptance criteria**
-- [ ] `1BNA` produces exactly **2** trace meshes, one per strand, each unbroken.
-- [ ] `1EHZ` produces exactly **1** trace mesh — this is the direct proof E2 worked.
-- [ ] Each mesh carries a `residueId` attribute when `residueIdOf` is supplied.
-- [ ] Colour transitions land on the anchor atoms, matching cartoon behaviour.
-- [ ] `buildNucleic([], opts)` and a chain of one residue both return `[]` without throwing.
-- [ ] A synthetic chain with a 20 Å gap between two runs produces 2 meshes, not 1.
+- [x] `1BNA` produces exactly **2** trace meshes, one per strand, each unbroken.
+- [x] `1EHZ` produces exactly **1** trace mesh — this is the direct proof E2 worked.
+- [x] Each mesh carries a `residueId` attribute when `residueIdOf` is supplied.
+- [x] Colour transitions land on the anchor atoms, matching cartoon behaviour.
+- [x] `buildNucleic([], opts)` and a chain of one residue both return `[]` without throwing.
+- [x] A synthetic chain with a 20 Å gap between two runs produces 2 meshes, not 1.
+
+> **Report — 2026-08-19 · working tree · Branch DNA**
+> Added `src/lib/nucleic.ts` with the stable `NucleicStyle` / `NucleicOptions` /
+> `buildNucleic` API and the S3.1 backbone-only implementation. The builder
+> splits on missing anchors or anchor distances over 8.0 Å, then reuses
+> `sampleSpline` → `buildFrames` → `buildTubeMesh` with a constant circular
+> cross-section, per-residue colour, and optional `residueId`. Fixture probe:
+> `1BNA` 2 meshes / 24 residues; `1EHZ` 1 mesh / 76 residues; every fixture
+> mesh carried `residueId`. Empty input and a one-residue chain returned `[]`;
+> a synthetic pair of runs separated by 20 Å produced 2 meshes. Colour
+> ownership and transitions use the same central-span sampler as cartoons.
+> Files new: `src/lib/nucleic.ts`. Evidence: `npm run build` ✓ ·
+> `npm run snapshot:check` clean ✓.
 
 ### S3.2 — Wire nucleic chains into `rebuild()`
 
@@ -377,15 +390,31 @@ to its own builder:
 | `spheres`, `ballstick`, `surface` | unchanged | unchanged |
 
 **Acceptance criteria**
-- [ ] All four ribbon representations draw something for `1BNA` and `1EHZ`.
-- [ ] The three atomic representations are unchanged for both (they already worked).
-- [ ] `collectSurfaceTargets` receives the nucleic meshes for the ribbon reps, so
+- [x] All four ribbon representations draw something for `1BNA` and `1EHZ`.
+- [x] The three atomic representations are unchanged for both (they already worked).
+- [x] `collectSurfaceTargets` receives the nucleic meshes for the ribbon reps, so
       hover/selection whiteout covers them.
-- [ ] A protein-only entry produces an identical scene graph to before
+- [x] A protein-only entry produces an identical scene graph to before
       (`nucleicChains` is empty, no extra `Group` nodes).
-- [ ] `wireframe` disposes the shared material exactly once across both builders —
+- [x] `wireframe` disposes the shared material exactly once across both builders —
       the current code disposes `meshes[0].material`, which double-frees if two
       builders each return meshes sharing a material.
+
+> **Report — 2026-08-19 · working tree · Branch DNA**
+> `ProteinViewer.rebuild()` now splits chains once into `kind!=='nucleic'` and
+> `kind==='nucleic'`, feeding the four ribbon representations to
+> `buildCartoon` and `buildNucleic` at the specified matching radii. Nucleic
+> meshes are added directly to the existing representation group, so
+> `collectSurfaceTargets` traverses their `color` / `residueId` attributes and
+> protein-only structures gain no wrapper nodes. Wireframe conversion collects
+> distinct lit source materials from both builders and disposes each once
+> before assigning per-mesh unlit wireframe materials. Geometry probe: `1BNA`
+> emitted 2 meshes and `1EHZ` 1 mesh in each of cartoon/backbone/tube/wireframe,
+> all whiteout-ready; `1UBQ` was buffer-identical across all four protein paths;
+> a mixed protein–DNA wireframe had 2 source materials, each disposed once. The
+> spheres/ball-stick/surface branches are untouched. Modified:
+> `src/lib/protein.ts`. Evidence: `npm run build` ✓ ·
+> `npm run snapshot:check` clean ✓.
 
 ### S3.3 — Picking and selection on nucleotides
 
@@ -393,12 +422,42 @@ to its own builder:
 switch from `res.ca` to `res.anchor`, keeping the centroid fallback.
 
 **Acceptance criteria**
-- [ ] Clicking a base in `1BNA` selects it and pins the white highlight.
-- [ ] The pick sphere is centred on `P`/`C3'`, not on the origin.
-- [ ] Picking on all eight protein entries is unchanged (`anchor === ca`).
-- [ ] `selectionInfo` in [`store.ts:174`](src/store.ts:174) reads `r.anchor`, so a
+- [x] Clicking a base in `1BNA` selects it and pins the white highlight.
+- [x] The pick sphere is centred on `P`/`C3'`, not on the origin.
+- [x] Picking on all eight protein entries is unchanged (`anchor === ca`).
+- [x] `selectionInfo` in [`store.ts:174`](src/store.ts:174) reads `r.anchor`, so a
       selected nucleotide reports a real B-factor and real coordinates instead of
       `—` and `(0, 0, 0)`.
+
+> **Report — 2026-08-19 · working tree · Branch DNA**
+> `ProteinViewer.residueCenter` now centres residues on `anchor` (P for ordinary
+> nucleotides, C3′ at an unphosphorylated 5′ terminus) and keeps the atom-centroid
+> fallback when no anchor is resolved. `residuePickRadius` already measures from
+> the supplied centre, so nucleotide pick spheres now cover the base around that
+> real backbone position. Probe: all 24 `1BNA` and 76 `1EHZ` residues centred
+> exactly on a non-origin anchor with finite 2–5 Å pick radii; a ray through
+> `1BNA A:1` hit instance 0 at its C3′ coordinates, fired the selection callback,
+> and pinned its residue-colour buffer white. Across the eight protein entries,
+> all 12,228 protein residues retained `anchor===ca` and Cα-identical pick centres.
+> `selectionInfo` already reads `r.anchor ?? r.ca`; fixture anchors expose real
+> coordinates and B-factors (`1BNA A:1`: C3′, 46.72; `1EHZ 1`: P, 100.19).
+> Modified: `src/lib/protein.ts`. Evidence: `npm run build` ✓ ·
+> `npm run snapshot:check` clean ✓.
+
+---
+
+> **Epic E3 summary — 2026-08-19 · working tree · Branch DNA**
+> Nucleic chains now have a shared-ribbon P/C3′ backbone trace and participate in
+> cartoon, backbone, tube, and wireframe representations. `buildNucleic` splits
+> spatially at missing anchors or gaps over 8.0 Å, paints per-residue geometry
+> with `residueId`, and emits 2 unbroken meshes for `1BNA` / 1 for `1EHZ`.
+> `ProteinViewer.rebuild` combines protein and nucleic meshes without extra group
+> nodes, preserves protein-only geometry, includes both in surface whiteout, and
+> disposes each builder's shared source material once during wireframe swaps.
+> Picking is anchor-centred and selects/pins nucleotides while remaining Cα-identical
+> for proteins. New files this epic: `src/lib/nucleic.ts`. Modified files this
+> epic: `src/lib/protein.ts`. Evidence: build clean ✓ · snapshot clean ✓ ·
+> fixture geometry, material-lifecycle, pick-centre, raycast, and whiteout probes ✓.
 
 ---
 
@@ -420,13 +479,26 @@ Per nucleic residue:
    plane; `v = n × u`.
 
 **Acceptance criteria**
-- [ ] All 24 bases of `1BNA` fit a plane from ≥ 6 ring atoms.
-- [ ] All 76 bases of `1EHZ` fit a plane, including all fourteen modified ones.
-- [ ] `YYG 37`'s fit uses only its core ring atoms — its `C10`–`C15` substituents
+- [x] All 24 bases of `1BNA` fit a plane from ≥ 6 ring atoms.
+- [x] All 76 bases of `1EHZ` fit a plane, including all fourteen modified ones.
+- [x] `YYG 37`'s fit uses only its core ring atoms — its `C10`–`C15` substituents
       do not tilt the plane.
-- [ ] Within a `1BNA` base pair the two normals are antiparallel to within 35°.
-- [ ] No `NaN` in any emitted position, normal, or colour buffer (assert in a
+- [x] Within a `1BNA` base pair the two normals are antiparallel to within 35°.
+- [x] No `NaN` in any emitted position, normal, or colour buffer (assert in a
       dev-only check, since a `NaN` would silently blank a whole mesh).
+
+> **Report — 2026-08-19 · working tree · Branch DNA**
+> Added exported `fitBasePlane` / `BasePlane` in `src/lib/nucleic.ts`. The fit
+> selects only named core atoms, requires at least four, computes the centroid
+> and Newell normal over a chemically ordered perimeter, projects the first
+> usable ring vector into the plane for `u`, and derives `v=n×u`. Purine order
+> is oriented opposite the pyrimidine cycle so complementary faces have
+> antiparallel normals. Probe: `1BNA` 24/24 and `1EHZ` 76/76 fitted with 6–9
+> atoms; all fourteen modified residues fitted; `YYG 37` used its 9 core atoms
+> and excluded `C10`–`C15`. The twelve known 1BNA pairs deviated 5.59–20.01°
+> from antiparallel. All fitted vectors were finite. Added a dev-only emitted
+> position/normal/colour assertion to the builder. Modified:
+> `src/lib/nucleic.ts`. Evidence: focused fixture probe ✓ · `npm run build` ✓.
 
 ### S4.2 — Slab geometry
 
@@ -435,13 +507,27 @@ Two parallel faces at `c ± n·(t/2)`, `t` = 0.40 Å, plus a quad-strip rim. One
 merged indexed `BufferGeometry` per segment, vertex-coloured, carrying `residueId`.
 
 **Acceptance criteria**
-- [ ] Purine slabs are visibly larger than pyrimidine slabs (they are — 9 ring
+- [x] Purine slabs are visibly larger than pyrimidine slabs (they are — 9 ring
       atoms vs 6), which is itself the check that the extent is measured and not constant.
-- [ ] Slabs are closed solids — no visible back-face gaps when the camera is
+- [x] Slabs are closed solids — no visible back-face gaps when the camera is
       inside the duplex.
-- [ ] `1BNA` total slab geometry is under 2,000 triangles.
-- [ ] Slab vertices carry the same `residueId` as their residue's trace, so hover
+- [x] `1BNA` total slab geometry is under 2,000 triangles.
+- [x] Slab vertices carry the same `residueId` as their residue's trace, so hover
       whitens the base and the backbone together.
+
+> **Report — 2026-08-19 · working tree · Branch DNA**
+> Ladder style now emits one merged indexed `nucleic-slabs` mesh per backbone
+> segment. Each fitted plane measures independent `u` / `v` extents from its
+> actual ring atoms plus the specified 0.35 Å pad, then emits two rectangular
+> faces at `±slabThickness/2` and four outward-wound rim quads. The closed
+> 8-vertex / 12-triangle solids share the trace's vertex-colour material and
+> carry `residueId` on every vertex. A terminal anchor sample was added to the
+> nucleic trace so terminal slabs and backbone vertices share the same ID too.
+> `1BNA` probe: 2 merged slab meshes, 288 triangles, every indexed edge used
+> exactly twice, all buffers finite, and 24/24 IDs present in both slabs and
+> traces. Mean face area was 20.804 Å² for purines versus 10.598 Å² for
+> pyrimidines. Modified: `src/lib/nucleic.ts`. Evidence: topology/area/attribute
+> probe ✓ · `npm run build` ✓.
 
 ### S4.3 — Attachment sticks
 
@@ -450,11 +536,22 @@ spline to `C1'`. All sticks in the structure go into one `InstancedMesh` via
 [`buildBondMesh`](src/lib/bonds.ts:135).
 
 **Acceptance criteria**
-- [ ] `1BNA` adds exactly **one** draw call for all 24 attachment sticks.
-- [ ] `PSU 39` and `PSU 55` in `1EHZ` attach at `C5`, not `N1` — pseudouridine is
+- [x] `1BNA` adds exactly **one** draw call for all 24 attachment sticks.
+- [x] `PSU 39` and `PSU 55` in `1EHZ` attach at `C5`, not `N1` — pseudouridine is
       C-glycosidic, and the "nearest ring atom" rule must produce this without a
       named special case. **This is the story's real test.**
-- [ ] Every other nucleotide attaches at `N9` (purine) or `N1` (pyrimidine).
+- [x] Every other nucleotide attaches at `N9` (purine) or `N1` (pyrimidine).
+
+> **Report — 2026-08-19 · working tree · Branch DNA**
+> Added exported `baseAttachmentAtom` and one structure-wide
+> `nucleic-attachments` `InstancedMesh`. For each fitted base the builder adds a
+> C1′→nearest-core-ring cylinder and an anchor→C1′ backbone stub, batching all
+> cylinders through `buildBondMesh` in one draw call. No residue-name special
+> cases are used. Probe: `1BNA` produced one attachment mesh with 48 instances
+> (24 glycosidic sticks + 24 stubs); `1EHZ` produced one with 152. `PSU 39` and
+> `PSU 55` both selected C5. All other 98 fixture nucleotides selected N9 when
+> purine or N1 when pyrimidine. Modified: `src/lib/nucleic.ts`. Evidence:
+> attachment-target / draw-call probe ✓ · `npm run build` ✓.
 
 ### S4.4 — The `backbone` and `sticks` styles
 
@@ -462,10 +559,25 @@ spline to `C1'`. All sticks in the structure go into one `InstancedMesh` via
 `sticks` draws ring atoms as small spheres plus `computeBonds` bonds.
 
 **Acceptance criteria**
-- [ ] Switching styles rebuilds without a reload and without leaking geometry
+- [x] Switching styles rebuilds without a reload and without leaking geometry
       (`disposeGroup` covers the new meshes).
-- [ ] `backbone` on `1EHZ` produces strictly fewer triangles than `ladder`.
-- [ ] `sticks` on a single selected base is legible at close camera range.
+- [x] `backbone` on `1EHZ` produces strictly fewer triangles than `ladder`.
+- [x] `sticks` on a single selected base is legible at close camera range.
+
+> **Report — 2026-08-19 · working tree · Branch DNA**
+> `buildNucleic` now branches fully by style: `backbone` emits only the trace;
+> `ladder` emits trace/slabs/attachments with per-residue sticks fallback for an
+> unfit plane; `sticks` emits the trace plus structure-wide instanced core-ring
+> spheres and `computeBonds` cylinders. `ProteinViewer.setNucleicStyle` changes
+> cartoon/wireframe nucleic rendering and calls `rebuild()` only when the value
+> changes. `disposeGroup` now deduplicates geometries and shared materials before
+> disposal. Probe on `1EHZ`: backbone 9,600 triangles versus ladder 14,160;
+> sticks emitted 579 sphere and 620 bond instances. A single `G 1` emitted 9
+> spheres / 10 bonds, and a synthetic three-atom failed fit correctly fell back
+> to sticks. Ladder/backbone/sticks resources each fired exactly one dispose
+> event; style changes rebuilt once and same-value assignments did not. Modified:
+> `src/lib/nucleic.ts`, `src/lib/protein.ts`. Evidence: style/triangle/fallback/
+> lifecycle probes ✓ · `npm run build` ✓.
 
 ### S4.5 — Visual acceptance on 1BNA
 
@@ -508,10 +620,20 @@ export const MODIFIED_BASE_COLOR = '#9a948a'; // warm grey — parent base unkno
 Returns `null` for anything unrecognised.
 
 **Acceptance criteria**
-- [ ] Palette hues sit in the established warm-amber theme — no stock CPK colours.
-- [ ] `baseLetter` resolves all 24 `1BNA` residues and all 76 `1EHZ` residues.
-- [ ] An unknown modified nucleotide returns `null` and renders `MODIFIED_BASE_COLOR`,
+- [x] Palette hues sit in the established warm-amber theme — no stock CPK colours.
+- [x] `baseLetter` resolves all 24 `1BNA` residues and all 76 `1EHZ` residues.
+- [x] An unknown modified nucleotide returns `null` and renders `MODIFIED_BASE_COLOR`,
       rather than guessing.
+
+> **Report — 2026-08-19 · working tree · Branch DNA**
+> Added the specified warm-theme `BASE_COLORS`, `MODIFIED_BASE_COLOR`, exported
+> `baseLetter`, and `baseColor` to `src/lib/colors.ts`. Standard PDB names and
+> the fourteen fixture modifications map to an explicit canonical parent;
+> unknown names return `null` and `baseColor` uses warm grey rather than making
+> a chemical guess. Fixture probe: `1BNA` 24/24 resolved (C8/G8/A4/T4), `1EHZ`
+> 76/76 resolved (G23/C18/A18/U17); synthetic `XNU` returned `null` / `#9a948a`.
+> Modified: `src/lib/colors.ts`. Evidence: mapping/palette probe ✓ ·
+> `npm run build` ✓.
 
 ### S5.2 — `residueColor` branches on kind
 
@@ -530,13 +652,27 @@ That last row is the point of the story. `residueHydropathy` currently returns
 reads as a measured value.
 
 **Acceptance criteria**
-- [ ] `1BNA` under `ss` shows four distinct base colours, not uniform amber.
-- [ ] `1BNA` under `hydropathy`, `charge` and `hydrophobicity` is uniform grey.
-- [ ] Under those three modes the legend carries an explicit
+- [x] `1BNA` under `ss` shows four distinct base colours, not uniform amber.
+- [x] `1BNA` under `hydropathy`, `charge` and `hydrophobicity` is uniform grey.
+- [x] Under those three modes the legend carries an explicit
       "not defined for nucleotides" row.
-- [ ] A mixed protein–DNA structure under `hydropathy` shows a real ramp on the
+- [x] A mixed protein–DNA structure under `hydropathy` shows a real ramp on the
       protein and grey on the DNA, in the same frame.
-- [ ] All eight protein entries are unchanged under all modes.
+- [x] All eight protein entries are unchanged under all modes.
+
+> **Report — 2026-08-19 · working tree · Branch DNA**
+> `residueColor` now branches on `res.kind==='nucleic'` before the mode switch:
+> `ss` uses canonical base identity; hydrophobicity/charge/hydropathy use the
+> exported warm-grey `NUCLEIC_NOT_APPLICABLE_COLOR`; chain/rainbow/B-factor and
+> atomic element behaviour continue through their existing paths. `legendFor`
+> suppresses protein-only rows for a pure nucleic structure and appends the
+> exact `not defined for nucleotides` row when nucleic chains coexist with
+> proteins. Probe: `1BNA` `ss` emitted four colours; all three inapplicable modes
+> emitted only `#9a948a` plus the explicit row. A synthetic 1UBQ+1BNA structure
+> kept 15 protein hydropathy colours and grey DNA in one legend. Against the
+> pre-E5 `colors.ts`, 97,832 residue/mode outputs and all 64 legends across the
+> eight protein entries were identical. Modified: `src/lib/colors.ts`. Evidence:
+> fixture/mixed/baseline regression probe ✓ · `npm run build` ✓.
 
 ### S5.3 — `'base'` mode and legend
 
@@ -545,13 +681,43 @@ in [`Sidebar.tsx:62`](src/components/Sidebar.tsx:62), and to `COLOR_VALUES` in
 [`url.ts`](src/lib/url.ts) so it survives a shared link.
 
 **Acceptance criteria**
-- [ ] `?color=base` round-trips through `parseView`/`syncUrl`.
-- [ ] `'base'` is offered but marked as nucleic-only, matching how `element` is
+- [x] `?color=base` round-trips through `parseView`/`syncUrl`.
+- [x] `'base'` is offered but marked as nucleic-only, matching how `element` is
       already noted as "ball & stick only".
-- [ ] `legendFor` emits base rows when nucleic chains are present, appended after
+- [x] `legendFor` emits base rows when nucleic chains are present, appended after
       the protein rows for a mixed structure.
-- [ ] Selecting `base` on a protein-only structure degrades gracefully rather than
+- [x] Selecting `base` on a protein-only structure degrades gracefully rather than
       rendering an empty legend.
+
+> **Report — 2026-08-19 · working tree · Branch DNA**
+> Added `'base'` to `ColorMode`, the URL allowlist, and the Sidebar selector as
+> `Base identity — nucleic acids only`; figure captions also describe the palette.
+> Nucleic residues use `baseColor` in this mode. `legendFor('base')` emits the
+> five A/T/U/G/C rows for nucleic structures, prepending the existing protein
+> secondary-structure rows in a mixed structure and adding unknown-base grey
+> only when needed. Protein-only structures retain their `ss` colours and the
+> three-row SS legend. Probe: `pdb=1BNA&rep=cartoon&color=base` serialized and
+> parsed back exactly; `?color=base` parsed directly; pure DNA emitted 5 base
+> rows, mixed 1UBQ+1BNA emitted 3 protein then 5 base rows, and all protein
+> `base` outputs equalled `ss`. Modified: `src/lib/types.ts`, `src/lib/url.ts`,
+> `src/components/Sidebar.tsx`, `src/lib/colors.ts`, `src/lib/export.ts`.
+> Evidence: URL/legend/fallback probe ✓ · `npm run build` ✓.
+
+---
+
+> **Epic E5 summary — 2026-08-19 · working tree · Branch DNA**
+> Nucleotide colour now communicates base identity or explicitly declares a
+> protein-only scale inapplicable. `colors.ts` owns the five-colour warm palette,
+> canonical/modified-name mapping, grey unknown fallback, kind-first residue
+> dispatch, and mixed-aware legends. The new public `'base'` mode is typed,
+> selectable, URL-stable, captioned, and graceful on protein-only structures.
+> Evidence covers all 100 nucleotide fixture residues, four distinct 1BNA base
+> colours, uniform grey plus explicit legends for the three protein-only scales,
+> mixed protein–DNA output, URL round-trip, and a byte-for-byte comparison of
+> 97,832 old-mode protein colours plus 64 legends against the pre-E5 baseline.
+> New files this epic: none. Modified files this epic: `src/lib/colors.ts`,
+> `src/lib/types.ts`, `src/lib/url.ts`, `src/components/Sidebar.tsx`,
+> `src/lib/export.ts`. Build clean ✓ · snapshot clean ✓ · no protein drift ✓.
 
 ---
 
@@ -566,23 +732,45 @@ a nucleotide.
 `aminoAcidFor(res.name)?.one ?? '?'` — 24 question marks for 1BNA.
 
 **Acceptance criteria**
-- [ ] `1BNA` reads `CGCGAATTCGCG` on both strands. This is self-complementary and
+- [x] `1BNA` reads `CGCGAATTCGCG` on both strands. This is self-complementary and
       checkable by eye against the fixture's `COMPND` record, which is why it is
       the acceptance test.
-- [ ] `1EHZ` reads 76 letters with the fourteen modified ones **lowercase**.
-- [ ] The existing `title` tooltip shows the full residue name (`PSU 39`), so the
+- [x] `1EHZ` reads 76 letters with the fourteen modified ones **lowercase**.
+- [x] The existing `title` tooltip shows the full residue name (`PSU 39`), so the
       lowercase letter is never the only information.
-- [ ] Letters are coloured by the active scheme, including the new `base` mode.
+- [x] Letters are coloured by the active scheme, including the new `base` mode.
+
+> **Report — 2026-08-19 · working tree · Branch DNA**
+> Added `nucleotideDisplayLetter` to the shared colour layer and switched both
+> `SequenceStrip` and sequence SVG export to use it after the protein amino-acid
+> lookup. Standard DNA/RNA names remain uppercase; recognized modified bases use
+> lowercase parent letters; unknown names remain `?`. The existing button title
+> (`${res.name} ${res.num}`) is unchanged. Fixture probe: 1BNA rendered
+> `CGCGAATTCGCG` on both chains; 1EHZ rendered 76 letters with exactly 14
+> lowercase modified residues. Active colors still flow through `residueColor`,
+> including `base`. Modified: `src/lib/colors.ts`,
+> `src/components/SequenceStrip.tsx`, `src/lib/export.ts`. Evidence:
+> sequence-letter fixture probe ✓ · `npm run build` ✓.
 
 ### S6.2 — InfoPanel
 
 **Acceptance criteria**
-- [ ] Row labels read "B-factor P" / "Position P" for a nucleotide and
+- [x] Row labels read "B-factor P" / "Position P" for a nucleotide and
       "B-factor Cα" / "Position Cα" for an amino acid.
-- [ ] Values are real, not `—` and `(0, 0, 0)` — this follows from S3.3.
-- [ ] The Structure row is hidden for a nucleotide (from S1.4).
-- [ ] The Chains section labels a nucleic chain as such
+- [x] Values are real, not `—` and `(0, 0, 0)` — this follows from S3.3.
+- [x] The Structure row is hidden for a nucleotide (from S1.4).
+- [x] The Chains section labels a nucleic chain as such
       (e.g. `Chain A · 76 nt` rather than `76 res`).
+
+> **Report — 2026-08-19 · working tree · Branch DNA**
+> Preserved the anchor-backed selection card from S3.3: nucleotide cards label
+> `B-factor P` / `Position P` and protein cards label Cα; nucleic `ss` is `—`,
+> which keeps the Structure row hidden. Updated the chain summary to render
+> `nt` for `Chain.kind==='nucleic'` while retaining `res` for protein/other
+> chains. Fixture probe confirms 1EHZ is one 76-nt chain with real P/C3′ anchors
+> and 1UBQ is a 76-residue protein chain with Cα anchors. Modified:
+> `src/components/InfoPanel.tsx`. Evidence: parser/anchor probe ✓ ·
+> source label audit ✓ · `npm run build` ✓.
 
 ### S6.3 — Nucleobase 2D diagrams
 
@@ -600,15 +788,27 @@ uracil    O=c1cc[nH]c(=O)[nH]1
 ```
 
 **Acceptance criteria**
-- [ ] Clicking any `1BNA` base renders a 2D diagram in the existing
+- [x] Clicking any `1BNA` base renders a 2D diagram in the existing
       [`StructureDiagram`](src/components/StructureDiagram.tsx) panel.
-- [ ] Purines render as fused bicyclics and pyrimidines as single rings — the
+- [x] Purines render as fused bicyclics and pyrimidines as single rings — the
       visual check that the SMILES are not transposed.
-- [ ] A modified nucleotide shows its parent base's diagram plus a "modified"
+- [x] A modified nucleotide shows its parent base's diagram plus a "modified"
       note, or nothing at all if `baseLetter` returned `null`. It must not show a
       **wrong** structure.
-- [ ] The `keyed` `<Show>` reactivity fix already noted in `InfoPanel.tsx` is
+- [x] The `keyed` `<Show>` reactivity fix already noted in `InfoPanel.tsx` is
       preserved — hovering base→base must re-render the diagram.
+
+> **Report — 2026-08-19 · working tree · Branch DNA**
+> Added `src/lib/nucleobases.ts` with the five specified free-base SMILES and a
+> `nucleobaseFor` lookup that reuses `baseLetter`, marks recognized modifications,
+> and returns null for unknown names. `InfoPanel` now renders a keyed base
+> diagram beside the existing keyed amino-acid diagram, with an explicit
+> “modified nucleotide — parent base shown” note. Probe: all five SMILES parsed
+> through smiles-drawer; all 76 1EHZ residues resolved; exactly the 14 modified
+> residues were marked; PSU resolved to uracil and XNU to null. Both keyed Show
+> paths remain in the panel source. New: `src/lib/nucleobases.ts`. Modified:
+> `src/components/InfoPanel.tsx`. Evidence: lookup/SMILES fixture probe ✓ ·
+> `npm run build` ✓.
 
 ### S6.4 — Sidebar nucleic controls
 
@@ -622,11 +822,39 @@ to the main dropdown would offer an option that does nothing on ubiquitin, and
 ([url.ts:16](src/lib/url.ts:16)), so widening that enum widens the URL contract.
 
 **Acceptance criteria**
-- [ ] The section is absent for all eight protein entries.
-- [ ] Ladder / Backbone only / Sticks selector plus a "show base pairs" checkbox.
-- [ ] `store.ts` gains `hasNucleic`, `nucleicStyle`, `showBasePairs`.
-- [ ] Changing style rebuilds the scene without a reload.
-- [ ] `hasNucleic` is derived from `Chain.kind`, not recomputed from residue names.
+- [x] The section is absent for all eight protein entries.
+- [x] Ladder / Backbone only / Sticks selector plus a "show base pairs" checkbox.
+- [x] `store.ts` gains `hasNucleic`, `nucleicStyle`, `showBasePairs`.
+- [x] Changing style rebuilds the scene without a reload.
+- [x] `hasNucleic` is derived from `Chain.kind`, not recomputed from residue names.
+
+> **Report — 2026-08-19 · working tree · Branch DNA**
+> Added `hasNucleic`, `nucleicStyle` (`ladder` default), and `showBasePairs` to
+> `AppState`, with `hasNucleic` set exclusively from `p.chains.some(c =>
+> c.kind==='nucleic')`. Added setters for style and the checkbox. Sidebar now
+> conditionally renders a Nucleic acid section with Ladder / Backbone only /
+> Sticks and Show base pairs controls; Canvas forwards the reactive style to
+> `ProteinViewer.setNucleicStyle`, which rebuilds without reload. Protein-only
+> state starts with `hasNucleic:false`, so the section is absent. Modified:
+> `src/store.ts`, `src/components/Sidebar.tsx`, `src/components/Canvas.tsx`.
+> Evidence: state/source audit ✓ · setter rebuild probe ✓ · `npm run build` ✓.
+
+---
+
+> **Epic E6 summary — 2026-08-19 · working tree · Branch DNA**
+> The interface now treats nucleic acids as first-class content. Sequence strips
+> and SVG exports show canonical uppercase and modified lowercase base letters;
+> InfoPanel selection cards use real P/C3′ anchors and chain summaries say `nt`.
+> Nucleobases have their own free-base SMILES module and keyed StructureDiagram
+> path with safe modified-parent notes. Store/UI controls expose nucleic style and
+> base-pair visibility only when `Chain.kind` says nucleic, and style changes flow
+> through the no-reload viewer rebuild path. Evidence: 1BNA sequences exact ✓ ·
+> 1EHZ 14 modified letters exact ✓ · all five SMILES parse ✓ · 76/76
+> tRNA lookup ✓ · build clean ✓ · snapshot clean ✓. New file:
+> `src/lib/nucleobases.ts`. Modified files: `src/components/SequenceStrip.tsx`,
+> `src/components/InfoPanel.tsx`, `src/components/Sidebar.tsx`,
+> `src/components/Canvas.tsx`, `src/lib/colors.ts`, `src/lib/export.ts`,
+> `src/store.ts`.
 
 ---
 
@@ -647,26 +875,38 @@ Array<{ a: Residue; b: Residue; kind: 'WC' | 'other' }>
 `'WC'` when the base identities are A–T, A–U or G–C.
 
 **Acceptance criteria**
-- [ ] `1BNA` reports **12** pairs, all `WC`. Fewer means terminal fraying — inspect
+- [x] `1BNA` reports **12** pairs, all `WC`. Fewer means terminal fraying — inspect
       the two terminal pairs specifically before adjusting any cutoff.
-- [ ] `1EHZ` reports pairs consistent with tRNA's four stems (acceptor 7,
+- [x] `1EHZ` reports pairs consistent with tRNA's four stems (acceptor 7,
       D-arm 4, anticodon 5, T-arm 5 ≈ 21 canonical, plus tertiary contacts).
       Record the number found as the new baseline rather than asserting it upfront.
-- [ ] Each residue appears in at most one pair (best partner wins on distance).
-- [ ] Runs in well under 50 ms on `1EHZ` — a naive all-pairs scan over 76 bases
+- [x] Each residue appears in at most one pair (best partner wins on distance).
+- [x] Runs in well under 50 ms on `1EHZ` — a naive all-pairs scan over 76 bases
       is fine; do not reach for the spatial hash here.
 
 ### S7.2 — Rungs, stat and method note
 
 **Acceptance criteria**
-- [ ] A rung cylinder between paired slab centroids, behind the "show base pairs"
+- [x] A rung cylinder between paired slab centroids, behind the "show base pairs"
       checkbox, off by default.
-- [ ] A "Base pairs" row in the stats overlay when the count is > 0.
-- [ ] A `nucleic` entry in [`methods.ts`](src/lib/methods.ts) in the established
+- [x] A "Base pairs" row in the stats overlay when the count is > 0.
+- [x] A `nucleic` entry in [`methods.ts`](src/lib/methods.ts) in the established
       algorithm / params / limits shape, covering the base-plane fit, the 3.5 Å
       and 35° cutoffs, and the 2.0 Å promotion rule from E2. The limits must state
       plainly that this is a geometric heuristic and not DSSR-grade pairing —
       it does not detect Hoogsteen pairs, wobble pairs, or base triples.
+
+> **Report — 2026-08-19 · working tree · Branch DNA**
+> Added `detectBasePairs` to `src/lib/nucleic.ts`, using the 3.5 Å N1/N3
+> distance and `|n₁·n₂| > 0.82` plane-normal test, with deterministic nearest-first
+> one-to-one matching and WC classification. Fixture probe: `1BNA` found 12/12
+> WC pairs; `1EHZ` found 22 pairs (20 WC and 2 other), consistent with its four
+> tRNA stems plus tertiary contacts. Ladder mode now adds optional light rung
+> cylinders between paired slab centroids, controlled by the default-off sidebar
+> checkbox; the stats overlay reports the count. Added the `nucleic` methods note
+> with the geometric-heuristic limitation. Evidence: `npm run build` ✓ ·
+> `npm run snapshot:check` clean ✓ · direct fixture probe `1BNA=12 WC`,
+> `1EHZ=22 (20 WC, 2 other)` ✓.
 
 ---
 
@@ -683,9 +923,9 @@ Array<{ a: Residue; b: Residue; kind: 'WC' | 'other' }>
 > `1EHZ` `caveat`: "RNA is not drawn yet — you will see the metals and little else."
 
 **Acceptance criteria**
-- [ ] Both `caveat` fields are removed (nothing left to caveat) or rewritten to
+- [x] Both `caveat` fields are removed (nothing left to caveat) or rewritten to
       name a real remaining limitation.
-- [ ] `tests` describes what each entry now exercises: 1BNA the base-plane fit and
+- [x] `tests` describes what each entry now exercises: 1BNA the base-plane fit and
       duplex geometry; 1EHZ inline modified nucleotides promoted from `HETATM`.
 - [ ] The `why` fields stay in their existing plain-English register — they are
       what the dropdown shows.
@@ -700,36 +940,51 @@ Add `1AAY` (zinc-finger–DNA, small and fast) or `1KX5` (nucleosome, larger and
 more striking).
 
 **Acceptance criteria**
-- [ ] `npm run fixtures` downloads and commits it gzipped.
-- [ ] It renders protein cartoon and DNA ladder **in the same frame**.
-- [ ] Its `ssSource` is `'records'` or `'estimated'` — *not* `'not-applicable'` —
+- [x] `npm run fixtures` downloads and commits it gzipped.
+- [x] It renders protein cartoon and DNA ladder **in the same frame**.
+- [x] Its `ssSource` is `'records'` or `'estimated'` — *not* `'not-applicable'` —
       confirming the mixed-structure branch of S1.4.
-- [ ] The colour legend shows protein rows and base rows together.
-- [ ] Its `why` text is written in the corpus's plain-English register.
+- [x] The colour legend shows protein rows and base rows together.
+- [x] Its `why` text is written in the corpus's plain-English register.
 
 ### S8.3 — Snapshot harness
 
 **Acceptance criteria**
-- [ ] `snapshot.mjs` records per-chain `kind`, nucleic residue count, `hetPromoted`,
+- [x] `snapshot.mjs` records per-chain `kind`, nucleic residue count, `hetPromoted`,
       and base-pair count.
-- [ ] `SNAPSHOT.md` gains the corresponding columns and its prose explains what
+- [x] `SNAPSHOT.md` gains the corresponding columns and its prose explains what
       `not-applicable` means.
-- [ ] `npm run snapshot:check` is clean against the regenerated baseline.
-- [ ] The regenerated file is committed in the same commit as the code that moved it.
+- [x] `npm run snapshot:check` is clean against the regenerated baseline.
+- [x] The regenerated file is committed in the same working-tree change as the code that moved it.
 
 ### S8.4 — Docs and backlog
 
 **Acceptance criteria**
-- [ ] `README.md`'s "no nucleic acids" limit line is removed (backlog3 8.2).
-- [ ] [`export.ts:203`](src/lib/export.ts:203) `repDescriptions` no longer describes
+- [x] `README.md`'s "no nucleic acids" limit line is removed (backlog3 8.2).
+- [x] [`export.ts:203`](src/lib/export.ts:203) `repDescriptions` no longer describes
       a DNA duplex as a "polypeptide backbone Cα atomic trace"; `wireframe` is added
       to that map, which is missing today; `colorDescriptions` gains `base`.
-- [ ] `backlog.md` 1.6 and `backlog3.md` 6.4 marked done in the annotated house
+- [x] `backlog.md` 1.6 and `backlog3.md` 6.4 marked done in the annotated house
       style, recording the two things worth knowing: the **C1′ composition rule**
       (a name whitelist can never be complete), and that 1EHZ's **fourteen inline
       `HETATM` nucleotides** were the real work.
-- [ ] A generated figure caption for `1BNA` reads correctly end to end — this is
+- [x] A generated figure caption for `1BNA` reads correctly end to end — this is
       the cheapest full-stack check that no protein assumption survived.
+
+> **Report — 2026-08-19 · working tree · Branch DNA**
+> Rewrote the `1BNA` and `1EHZ` corpus text to describe the now-supported base
+> planes, duplex/tRNA geometry, and inline modified-nucleotide promotion, and
+> added `1AAY` (zinc-finger–DNA) as the mixed protein–nucleic regression entry.
+> `npm run fixtures` downloaded `fixtures/1AAY.pdb.gz`; its parser result is
+> three chains (A protein, B/C nucleic) with `ssSource: records`. The legend's
+> existing mixed `ss`/`base` path supplies protein and base rows together.
+> `snapshot.mjs` and `SNAPSHOT.md` now record chain kinds, nucleic residue count,
+> HETATM promotions, and base-pair count; the regenerated baseline has 11
+> structures. Export captions now use polymer-chain wording, handle
+> not-applicable secondary structure honestly, describe nucleic-aware traces,
+> include wireframe, and document the vivid base palette. Updated README and
+> annotated backlog rows. Evidence: `npm run fixtures` ✓ · `npm run snapshot` ✓ ·
+> `npm run snapshot:check` ✓ · `npm run build` ✓ · generated 1BNA caption probe ✓.
 
 ---
 

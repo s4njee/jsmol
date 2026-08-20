@@ -1,0 +1,68 @@
+{
+  "id": "1UBQ",
+  "source": "https://www.ebi.ac.uk/pdbe/api/pdb/entry/secondary_structure/1ubq",
+  "chains": {
+    "A": [
+      {
+        "ss": "H",
+        "start": 23,
+        "end": 34
+      },
+      {
+        "ss": "H",
+        "start": 38,
+        "end": 40
+      },
+      {
+        "ss": "H",
+        "start": 50,
+        "end": 51
+      },
+      {
+        "ss": "H",
+        "start": 57,
+        "end": 59
+      },
+      {
+        "ss": "H",
+        "start": 61,
+        "end": 62
+      },
+      {
+        "ss": "S",
+        "start": 2,
+        "end": 7
+      },
+      {
+        "ss": "S",
+        "start": 12,
+        "end": 16
+      },
+      {
+        "ss": "S",
+        "start": 22,
+        "end": 22
+      },
+      {
+        "ss": "S",
+        "start": 41,
+        "end": 45
+      },
+      {
+        "ss": "S",
+        "start": 48,
+        "end": 49
+      },
+      {
+        "ss": "S",
+        "start": 55,
+        "end": 55
+      },
+      {
+        "ss": "S",
+        "start": 66,
+        "end": 71
+      }
+    ]
+  }
+}

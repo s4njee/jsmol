@@ -1,0 +1,33 @@
+{
+  "id": "1CRN",
+  "source": "https://www.ebi.ac.uk/pdbe/api/pdb/entry/secondary_structure/1crn",
+  "chains": {
+    "A": [
+      {
+        "ss": "H",
+        "start": 7,
+        "end": 17
+      },
+      {
+        "ss": "H",
+        "start": 23,
+        "end": 30
+      },
+      {
+        "ss": "H",
+        "start": 42,
+        "end": 44
+      },
+      {
+        "ss": "S",
+        "start": 2,
+        "end": 3
+      },
+      {
+        "ss": "S",
+        "start": 33,
+        "end": 34
+      }
+    ]
+  }
+}

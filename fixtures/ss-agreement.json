@@ -1,0 +1,454 @@
+{
+  "generator": "scripts/ss-agreement.mjs",
+  "summary": {
+    "structures": 8,
+    "residues": 12229,
+    "shippedAgreement": 92,
+    "kappaAgreement": 61.3,
+    "interiorCoil": 4204,
+    "interiorCoilCalledStructured": 4204,
+    "interiorCoilMisassignedPct": 100
+  },
+  "entries": [
+    {
+      "id": "1AON",
+      "ssSource": "records",
+      "compared": 8015,
+      "skippedChains": 0,
+      "shipped": {
+        "agreement": 94.9,
+        "recallH": 99.3,
+        "recallS": 81.3,
+        "recallC": 95.8,
+        "matrix": {
+          "H": {
+            "H": 3717,
+            "S": 0,
+            "C": 28
+          },
+          "S": {
+            "H": 0,
+            "S": 1151,
+            "C": 264
+          },
+          "C": {
+            "H": 118,
+            "S": 2,
+            "C": 2735
+          }
+        }
+      },
+      "kappa": {
+        "agreement": 62.6,
+        "recallH": 96.5,
+        "recallS": 99,
+        "recallC": 0,
+        "matrix": {
+          "H": {
+            "H": 3614,
+            "S": 131,
+            "C": 0
+          },
+          "S": {
+            "H": 14,
+            "S": 1401,
+            "C": 0
+          },
+          "C": {
+            "H": 929,
+            "S": 1926,
+            "C": 0
+          }
+        }
+      },
+      "interiorCoil": 2769,
+      "interiorCoilCalledStructured": 2769,
+      "interiorCoilMisassignedPct": 100
+    },
+    {
+      "id": "1PRC",
+      "ssSource": "records",
+      "compared": 1186,
+      "skippedChains": 0,
+      "shipped": {
+        "agreement": 86.6,
+        "recallH": 94.2,
+        "recallS": 78.8,
+        "recallC": 78.6,
+        "matrix": {
+          "H": {
+            "H": 571,
+            "S": 0,
+            "C": 35
+          },
+          "S": {
+            "H": 5,
+            "S": 78,
+            "C": 16
+          },
+          "C": {
+            "H": 103,
+            "S": 0,
+            "C": 378
+          }
+        }
+      },
+      "kappa": {
+        "agreement": 53.2,
+        "recallH": 87.8,
+        "recallS": 99,
+        "recallC": 0.2,
+        "matrix": {
+          "H": {
+            "H": 532,
+            "S": 74,
+            "C": 0
+          },
+          "S": {
+            "H": 1,
+            "S": 98,
+            "C": 0
+          },
+          "C": {
+            "H": 155,
+            "S": 325,
+            "C": 1
+          }
+        }
+      },
+      "interiorCoil": 461,
+      "interiorCoilCalledStructured": 461,
+      "interiorCoilMisassignedPct": 100
+    },
+    {
+      "id": "1UBQ",
+      "ssSource": "records",
+      "compared": 76,
+      "skippedChains": 0,
+      "shipped": {
+        "agreement": 77.6,
+        "recallH": 68.2,
+        "recallS": 92.3,
+        "recallC": 71.4,
+        "matrix": {
+          "H": {
+            "H": 15,
+            "S": 2,
+            "C": 5
+          },
+          "S": {
+            "H": 0,
+            "S": 24,
+            "C": 2
+          },
+          "C": {
+            "H": 1,
+            "S": 7,
+            "C": 20
+          }
+        }
+      },
+      "kappa": {
+        "agreement": 55.3,
+        "recallH": 72.7,
+        "recallS": 100,
+        "recallC": 0,
+        "matrix": {
+          "H": {
+            "H": 16,
+            "S": 6,
+            "C": 0
+          },
+          "S": {
+            "H": 0,
+            "S": 26,
+            "C": 0
+          },
+          "C": {
+            "H": 9,
+            "S": 19,
+            "C": 0
+          }
+        }
+      },
+      "interiorCoil": 24,
+      "interiorCoilCalledStructured": 24,
+      "interiorCoilMisassignedPct": 100
+    },
+    {
+      "id": "4HHB",
+      "ssSource": "records",
+      "compared": 574,
+      "skippedChains": 0,
+      "shipped": {
+        "agreement": 82.4,
+        "recallH": 88.6,
+        "recallS": null,
+        "recallC": 60,
+        "matrix": {
+          "H": {
+            "H": 398,
+            "S": 0,
+            "C": 51
+          },
+          "S": {
+            "H": 0,
+            "S": 0,
+            "C": 0
+          },
+          "C": {
+            "H": 50,
+            "S": 0,
+            "C": 75
+          }
+        }
+      },
+      "kappa": {
+        "agreement": 74.2,
+        "recallH": 94.9,
+        "recallS": null,
+        "recallC": 0,
+        "matrix": {
+          "H": {
+            "H": 426,
+            "S": 23,
+            "C": 0
+          },
+          "S": {
+            "H": 0,
+            "S": 0,
+            "C": 0
+          },
+          "C": {
+            "H": 76,
+            "S": 49,
+            "C": 0
+          }
+        }
+      },
+      "interiorCoil": 101,
+      "interiorCoilCalledStructured": 101,
+      "interiorCoilMisassignedPct": 100
+    },
+    {
+      "id": "1CRN",
+      "ssSource": "records",
+      "compared": 46,
+      "skippedChains": 0,
+      "shipped": {
+        "agreement": 80.4,
+        "recallH": 86.4,
+        "recallS": 100,
+        "recallC": 70,
+        "matrix": {
+          "H": {
+            "H": 19,
+            "S": 0,
+            "C": 3
+          },
+          "S": {
+            "H": 0,
+            "S": 4,
+            "C": 0
+          },
+          "C": {
+            "H": 2,
+            "S": 4,
+            "C": 14
+          }
+        }
+      },
+      "kappa": {
+        "agreement": 56.5,
+        "recallH": 100,
+        "recallS": 100,
+        "recallC": 0,
+        "matrix": {
+          "H": {
+            "H": 22,
+            "S": 0,
+            "C": 0
+          },
+          "S": {
+            "H": 0,
+            "S": 4,
+            "C": 0
+          },
+          "C": {
+            "H": 6,
+            "S": 14,
+            "C": 0
+          }
+        }
+      },
+      "interiorCoil": 17,
+      "interiorCoilCalledStructured": 17,
+      "interiorCoilMisassignedPct": 100
+    },
+    {
+      "id": "1L2Y",
+      "ssSource": "records",
+      "compared": 20,
+      "skippedChains": 0,
+      "shipped": {
+        "agreement": 65,
+        "recallH": 78.6,
+        "recallS": null,
+        "recallC": 33.3,
+        "matrix": {
+          "H": {
+            "H": 11,
+            "S": 0,
+            "C": 3
+          },
+          "S": {
+            "H": 0,
+            "S": 0,
+            "C": 0
+          },
+          "C": {
+            "H": 4,
+            "S": 0,
+            "C": 2
+          }
+        }
+      },
+      "kappa": {
+        "agreement": 50,
+        "recallH": 71.4,
+        "recallS": null,
+        "recallC": 0,
+        "matrix": {
+          "H": {
+            "H": 10,
+            "S": 4,
+            "C": 0
+          },
+          "S": {
+            "H": 0,
+            "S": 0,
+            "C": 0
+          },
+          "C": {
+            "H": 2,
+            "S": 4,
+            "C": 0
+          }
+        }
+      },
+      "interiorCoil": 4,
+      "interiorCoilCalledStructured": 4,
+      "interiorCoilMisassignedPct": 100
+    },
+    {
+      "id": "12E8",
+      "ssSource": "records",
+      "compared": 870,
+      "skippedChains": 0,
+      "shipped": {
+        "agreement": 88.3,
+        "recallH": 57.9,
+        "recallS": 89,
+        "recallC": 96.3,
+        "matrix": {
+          "H": {
+            "H": 55,
+            "S": 0,
+            "C": 40
+          },
+          "S": {
+            "H": 0,
+            "S": 403,
+            "C": 50
+          },
+          "C": {
+            "H": 8,
+            "S": 4,
+            "C": 310
+          }
+        }
+      },
+      "kappa": {
+        "agreement": 58.5,
+        "recallH": 60,
+        "recallS": 99.8,
+        "recallC": 0,
+        "matrix": {
+          "H": {
+            "H": 57,
+            "S": 38,
+            "C": 0
+          },
+          "S": {
+            "H": 1,
+            "S": 452,
+            "C": 0
+          },
+          "C": {
+            "H": 88,
+            "S": 234,
+            "C": 0
+          }
+        }
+      },
+      "interiorCoil": 302,
+      "interiorCoilCalledStructured": 302,
+      "interiorCoilMisassignedPct": 100
+    },
+    {
+      "id": "10JV",
+      "ssSource": "records",
+      "compared": 1442,
+      "skippedChains": 0,
+      "shipped": {
+        "agreement": 88.3,
+        "recallH": 94.2,
+        "recallS": 96,
+        "recallC": 77.4,
+        "matrix": {
+          "H": {
+            "H": 523,
+            "S": 0,
+            "C": 32
+          },
+          "S": {
+            "H": 0,
+            "S": 332,
+            "C": 14
+          },
+          "C": {
+            "H": 122,
+            "S": 0,
+            "C": 419
+          }
+        }
+      },
+      "kappa": {
+        "agreement": 58.5,
+        "recallH": 90.5,
+        "recallS": 98.6,
+        "recallC": 0,
+        "matrix": {
+          "H": {
+            "H": 502,
+            "S": 53,
+            "C": 0
+          },
+          "S": {
+            "H": 5,
+            "S": 341,
+            "C": 0
+          },
+          "C": {
+            "H": 214,
+            "S": 327,
+            "C": 0
+          }
+        }
+      },
+      "interiorCoil": 526,
+      "interiorCoilCalledStructured": 526,
+      "interiorCoilMisassignedPct": 100
+    }
+  ]
+}

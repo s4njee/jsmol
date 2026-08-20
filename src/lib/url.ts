@@ -10,6 +10,7 @@
  * chain+num pair the sequence strip and selection matching use.
  */
 import type { ColorMode, Representation } from './types';
+import type { NucleicStyle } from './nucleic';
 import type { Protein, Residue } from './pdb';
 
 const REPRESENTATIONS: readonly Representation[] = [
@@ -22,10 +23,11 @@ const REPRESENTATIONS: readonly Representation[] = [
   'surface',
 ];
 
-const COLOR_MODES: readonly ColorMode[] = ['ss', 'chain', 'rainbow', 'element', 'bfactor', 'hydrophobicity', 'charge', 'hydropathy'];
+const COLOR_MODES: readonly ColorMode[] = ['ss', 'base', 'chain', 'rainbow', 'element', 'bfactor', 'hydrophobicity', 'charge', 'hydropathy'];
 
 const REP_VALUES = new Set<Representation>(REPRESENTATIONS);
 const COLOR_VALUES = new Set<ColorMode>(COLOR_MODES);
+const NUCLEIC_VALUES = new Set<NucleicStyle>(['ladder', 'backbone', 'sticks']);
 
 /** One query-parameter selection, `sel=CHAIN:NUM`. */
 export interface UrlSel {
@@ -38,6 +40,8 @@ export interface UrlView {
   pdb: string | null;
   rep: Representation | null;
   color: ColorMode | null;
+  nucleic: NucleicStyle | null;
+  pairs: boolean | null;
   sel: UrlSel | null;
 }
 
@@ -50,12 +54,16 @@ export function parseUrlView(search: string): UrlView {
   const params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
   const repRaw = params.get('rep');
   const colorRaw = params.get('color');
+  const nucleicRaw = params.get('nucleic');
+  const pairsRaw = params.get('pairs');
 
   const pdb = params.get('pdb');
   return {
     pdb: pdb && pdb.trim() ? pdb.trim().toUpperCase() : null,
     rep: repRaw && REP_VALUES.has(repRaw as Representation) ? (repRaw as Representation) : null,
     color: colorRaw && COLOR_VALUES.has(colorRaw as ColorMode) ? (colorRaw as ColorMode) : null,
+    nucleic: nucleicRaw && NUCLEIC_VALUES.has(nucleicRaw as NucleicStyle) ? (nucleicRaw as NucleicStyle) : null,
+    pairs: pairsRaw === null ? null : pairsRaw === '1' || pairsRaw === 'true',
     sel: parseSel(params.get('sel')),
   };
 }
@@ -75,12 +83,16 @@ export function viewParams(
   pdb: string | null,
   rep: Representation,
   color: ColorMode,
+  nucleic: NucleicStyle,
+  pairs: boolean,
   sel: UrlSel | null,
 ): string {
   const params = new URLSearchParams();
   if (pdb) params.set('pdb', pdb);
   params.set('rep', rep);
   params.set('color', color);
+  params.set('nucleic', nucleic);
+  if (pairs) params.set('pairs', '1');
   if (sel) params.set('sel', `${sel.chain}:${sel.num}`);
   return params.toString();
 }

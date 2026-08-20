@@ -29,6 +29,8 @@ export async function loadViewer() {
         "export { computeBonds } from './src/lib/bonds';",
         "export { buildSurface } from './src/lib/surface';",
         "export { residueBFactor } from './src/lib/colors';",
+        "export { assignSSByGeometry } from './src/lib/pdb';",
+        "export { detectBasePairs } from './src/lib/nucleic';",
       ].join('\n'),
       resolveDir: ROOT,
       loader: 'ts',

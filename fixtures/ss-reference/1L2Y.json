@@ -1,0 +1,23 @@
+{
+  "id": "1L2Y",
+  "source": "https://www.ebi.ac.uk/pdbe/api/pdb/entry/secondary_structure/1l2y",
+  "chains": {
+    "A": [
+      {
+        "ss": "H",
+        "start": 2,
+        "end": 8
+      },
+      {
+        "ss": "H",
+        "start": 11,
+        "end": 14
+      },
+      {
+        "ss": "H",
+        "start": 17,
+        "end": 19
+      }
+    ]
+  }
+}

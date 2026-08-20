@@ -5,7 +5,7 @@
 
 export type Representation = 'cartoon' | 'backbone' | 'spheres' | 'ballstick' | 'wireframe' | 'tube' | 'surface';
 
-export type ColorMode = 'ss' | 'chain' | 'rainbow' | 'element' | 'bfactor' | 'hydrophobicity' | 'charge' | 'hydropathy';
+export type ColorMode = 'ss' | 'base' | 'chain' | 'rainbow' | 'element' | 'bfactor' | 'hydrophobicity' | 'charge' | 'hydropathy';
 
 /** Where the "Change Color" hue-cycle machine is. */
 export type HueMode = 'off' | 'cycling' | 'saved';

@@ -13,13 +13,14 @@ import { SVGRenderer } from 'three/examples/jsm/renderers/SVGRenderer.js';
 import { FxComposer } from './postfx.js';
 import { EffectComposer, EffectPass, RenderPass, SMAAEffect } from 'postprocessing';
 import { buildCartoon } from './cartoon.js';
+import { basePairsFor, buildNucleic, type BasePair, type NucleicStyle } from './nucleic.js';
 import { computeBonds, buildBondMesh } from './bonds.js';
 import { buildContourMesh } from './density.js';
 import { buildSurface } from './surface.js';
 import type { SurfaceMesh } from './surface.js';
 import type { DensityMap } from './map.js';
 import type { BondPair } from './bonds.js';
-import { elementColor, elementRadius, residueColor, residueBFactor } from './colors.js';
+import { baseColor, elementColor, elementRadius, residueColor, residueBFactor } from './colors.js';
 import type { ColorCtx } from './colors.js';
 import type { Atom, Protein, Residue } from './pdb.js';
 import type { ColorMode, ExportOptions, FigureConfig, FxRow, HueMode, Representation, SolvationReadout, SurfaceInfo } from './types.js';
@@ -86,7 +87,6 @@ export class ProteinViewer {
   private fx?: FxComposer;
 
   private group: THREE.Group | null = null;
-  private pickMesh: THREE.InstancedMesh | null = null;
   private labelEl: HTMLDivElement | null = null;
   private scaleBar: HTMLDivElement | null = null;
   private axesCanvas: HTMLCanvasElement | null = null;
@@ -124,6 +124,8 @@ export class ProteinViewer {
 
   private protein: Protein | null = null;
   private representation: Representation = 'backbone';
+  private nucleicStyle: NucleicStyle = 'ladder';
+  private showBasePairs = false;
   private colorMode: ColorMode = 'ss';
 
   private residues: Residue[] = [];
@@ -214,7 +216,7 @@ export class ProteinViewer {
     // A new structure has no density overlay until its maps are fetched.
     this.densityMaps = null;
     this.rebuildDensity();
-    this.buildPickMesh();
+    this.buildPickSpheres();
     this.framed = false;
     this.rebuild();
     this.rebuildStaticWaters();
@@ -282,6 +284,28 @@ export class ProteinViewer {
   setRepresentation(rep: Representation): void {
     if (rep === this.representation) return;
     this.representation = rep;
+    this.rebuild();
+  }
+
+  /** Change base rendering in nucleic-aware ribbon modes without reloading. */
+  setNucleicStyle(style: NucleicStyle): void {
+    if (style === this.nucleicStyle) return;
+    this.nucleicStyle = style;
+    this.rebuild();
+  }
+
+  /**
+   * Base pairs for the loaded structure. Detection is shared with the header's
+   * stat and only asked for when the rungs are actually drawn, so switching
+   * representations or colour schemes never re-runs it.
+   */
+  private basePairs(): BasePair[] {
+    return this.protein ? basePairsFor(this.protein) : [];
+  }
+
+  setShowBasePairs(show: boolean): void {
+    if (show === this.showBasePairs) return;
+    this.showBasePairs = show;
     this.rebuild();
   }
 
@@ -441,14 +465,7 @@ export class ProteinViewer {
     svgRenderer.setPrecision(3);
     svgRenderer.setQuality('high');
 
-    const pickVis = this.pickMesh?.visible;
-    if (this.pickMesh) this.pickMesh.visible = false;
-
     svgRenderer.render(this.scene, this.camera);
-
-    if (this.pickMesh && pickVis !== undefined) {
-      this.pickMesh.visible = pickVis;
-    }
 
     const serializer = new XMLSerializer();
     let svgString = serializer.serializeToString(svgRenderer.domElement);
@@ -904,48 +921,84 @@ export class ProteinViewer {
       this.group = null;
     }
     const group = new THREE.Group();
+    const proteinChains = p.chains.filter((chain) => chain.kind !== 'nucleic');
+    const nucleicChains = p.chains.filter((chain) => chain.kind === 'nucleic');
+    const colorOf = (residue: Residue): THREE.Color => new THREE.Color(this.resColor(residue));
+    const brightNucleicColorOf = (residue: Residue): THREE.Color => new THREE.Color(baseColor(residue.name));
+    const residueIdOf = (residue: Residue): number => this.resIndex.get(residue) ?? -1;
+    const sticksNucleicColorOf = this.nucleicStyle === 'sticks' ? brightNucleicColorOf : colorOf;
 
     if (this.representation === 'cartoon') {
-      const meshes = buildCartoon(p.chains, {
-        colorOf: (r) => new THREE.Color(this.resColor(r)),
-        residueIdOf: (r) => this.resIndex.get(r) ?? -1,
-      });
+      const meshes = [
+        ...buildCartoon(proteinChains, { colorOf, residueIdOf }),
+        ...buildNucleic(nucleicChains, {
+          style: this.nucleicStyle,
+          colorOf: sticksNucleicColorOf,
+          residueIdOf,
+          backboneRadius: 0.9,
+          basePairs: this.showBasePairs ? this.basePairs() : undefined,
+          showBasePairs: this.showBasePairs,
+        }),
+      ];
       for (const m of meshes) group.add(m);
     } else if (this.representation === 'backbone') {
-      const meshes = buildCartoon(p.chains, {
-        colorOf: (r) => new THREE.Color(this.resColor(r)),
-        helixRadius: 0.55,
-        strandRadius: 0.55,
-        coilRadius: 0.55,
-        taperStrands: false,
-        flattenStrands: false,
-        helixCoil: false,
-        residueIdOf: (r) => this.resIndex.get(r) ?? -1,
-      });
+      const meshes = [
+        ...buildCartoon(proteinChains, {
+          colorOf,
+          helixRadius: 0.55,
+          strandRadius: 0.55,
+          coilRadius: 0.55,
+          taperStrands: false,
+          flattenStrands: false,
+          helixCoil: false,
+          residueIdOf,
+        }),
+        ...buildNucleic(nucleicChains, { style: 'backbone', colorOf, residueIdOf, backboneRadius: 0.55 }),
+      ];
       for (const m of meshes) group.add(m);
     } else if (this.representation === 'tube') {
       // A smooth uniform tube (cartoon builder with coils/flattening off).
-      const meshes = buildCartoon(p.chains, {
-        colorOf: (r) => new THREE.Color(this.resColor(r)),
-        helixRadius: 1.1,
-        strandRadius: 1.1,
-        coilRadius: 1.1,
-        taperStrands: false,
-        flattenStrands: false,
-        helixCoil: false,
-        residueIdOf: (r) => this.resIndex.get(r) ?? -1,
-      });
+      const meshes = [
+        ...buildCartoon(proteinChains, {
+          colorOf,
+          helixRadius: 1.1,
+          strandRadius: 1.1,
+          coilRadius: 1.1,
+          taperStrands: false,
+          flattenStrands: false,
+          helixCoil: false,
+          residueIdOf,
+        }),
+        ...buildNucleic(nucleicChains, { style: 'backbone', colorOf, residueIdOf, backboneRadius: 1.1 }),
+      ];
       for (const m of meshes) group.add(m);
     } else if (this.representation === 'wireframe') {
-      const meshes = buildCartoon(p.chains, {
-        colorOf: (r) => new THREE.Color(this.resColor(r)),
-        residueIdOf: (r) => this.resIndex.get(r) ?? -1,
-      });
-      // The cartoon's Lambert is shared by all meshes; swap it for an unlit
-      // wireframe material so the ribbon reads as a clean, scheme-coloured cage.
-      if (meshes.length) (meshes[0].material as THREE.Material).dispose();
+      const meshes = [
+        ...buildCartoon(proteinChains, { colorOf, residueIdOf }),
+        ...buildNucleic(nucleicChains, {
+          style: this.nucleicStyle,
+          colorOf: brightNucleicColorOf,
+          residueIdOf,
+          backboneRadius: 0.9,
+          basePairs: this.showBasePairs ? this.basePairs() : undefined,
+          showBasePairs: this.showBasePairs,
+        }),
+      ];
+      // Each builder shares one lit material across all of its output meshes.
+      // Dispose each distinct source material exactly once before replacing it;
+      // a mixed protein–nucleic structure has two such shared materials.
+      const sourceMaterials = new Set<THREE.Material>();
+      for (const mesh of meshes) {
+        const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        for (const material of materials) sourceMaterials.add(material);
+      }
+      for (const material of sourceMaterials) material.dispose();
       for (const m of meshes) {
-        m.material = new THREE.MeshBasicMaterial({ vertexColors: true, wireframe: true });
+        // Instanced nucleotide atoms carry their identity in `instanceColor`.
+        // Use an unlit material so lighting cannot muddy the vivid base colors.
+        m.material = m.name === 'nucleic-stick-atoms'
+          ? new THREE.MeshBasicMaterial({ color: m.userData.nucleicAtomColor ?? 0xffffff, wireframe: true })
+          : new THREE.MeshBasicMaterial({ vertexColors: true, wireframe: true });
         group.add(m);
       }
     } else if (this.representation === 'spheres') {
@@ -1153,24 +1206,21 @@ export class ProteinViewer {
 
   /* ------------------------------------------------------------- picking */
 
-  private buildPickMesh(): void {
-    if (this.pickMesh) {
-      this.scene.remove(this.pickMesh);
-      this.pickMesh.geometry.dispose();
-      (this.pickMesh.material as THREE.Material).dispose();
-      this.pickMesh = null;
-    }
+  /**
+   * Pick geometry: one bounding sphere per residue, kept as plain typed arrays.
+   *
+   * This used to be an `InstancedMesh` of low-poly spheres raycast by
+   * THREE.Raycaster, which tests every instance's triangles on every pick —
+   * about a million triangle intersections per pick on a ribosome, fifteen
+   * times a second. Nothing ever drew it (`colorWrite` was off; the SVG export
+   * had to hide it), so the mesh only ever existed to be intersected, and
+   * intersecting spheres analytically is both cheaper and exact.
+   */
+  private buildPickSpheres(): void {
     const n = this.residues.length;
     this.pickCenter = new Float32Array(n * 3);
     this.pickRadius = new Float32Array(n);
     if (!n) return;
-
-    const geo = new THREE.SphereGeometry(1, 8, 6);
-    const mat = new THREE.MeshBasicMaterial();
-    mat.colorWrite = false;
-    mat.depthWrite = false;
-    mat.depthTest = false;
-    const mesh = new THREE.InstancedMesh(geo, mat, n);
 
     const c = new THREE.Vector3();
     for (let i = 0; i < n; i++) {
@@ -1181,23 +1231,15 @@ export class ProteinViewer {
       this.pickCenter[i * 3 + 2] = c.z;
       // Size the pick sphere from the residue's actual atom extent (backlog
       // 2.5): a tryptophan should be as easy to hit as it is big. Centred on
-      // the Cα (where the hover label sits), radius = farthest atom + pad.
-      const radius = this.residuePickRadius(r, c);
-      this.pickRadius[i] = radius;
-      this.dummy.position.copy(c);
-      this.dummy.scale.setScalar(radius);
-      this.dummy.updateMatrix();
-      mesh.setMatrixAt(i, this.dummy.matrix);
+      // the backbone anchor (where the hover label sits), radius = farthest
+      // atom + pad.
+      this.pickRadius[i] = this.residuePickRadius(r, c);
     }
-    mesh.instanceMatrix.needsUpdate = true;
-    mesh.frustumCulled = false;
-    this.scene.add(mesh);
-    this.pickMesh = mesh;
   }
 
   private residueCenter(res: Residue, out: THREE.Vector3): THREE.Vector3 {
-    if (res.ca) {
-      out.set(res.ca.x, res.ca.y, res.ca.z);
+    if (res.anchor) {
+      out.set(res.anchor.x, res.anchor.y, res.anchor.z);
       return out;
     }
     out.set(0, 0, 0);
@@ -1210,8 +1252,8 @@ export class ProteinViewer {
   /**
    * Pick radius for a residue: distance from the given centre to its farthest
    * atom, plus a small pad, clamped so tiny residues stay hittable and huge
-   * ones don't swallow their neighbours. Glycine's extent from the Cα is ~2.4 Å
-   * (the carboxyl O); tryptophan's is ~4.5–5 Å (the indole tip).
+   * ones don't swallow their neighbours. Glycine's extent from its Cα anchor
+   * is ~2.4 Å (the carboxyl O); tryptophan's is ~4.5–5 Å (the indole tip).
    */
   private residuePickRadius(res: Residue, center: THREE.Vector3): number {
     let extent = 0;
@@ -1222,11 +1264,41 @@ export class ProteinViewer {
     return Math.max(2.0, Math.min(5.0, extent + 0.5));
   }
 
+  /**
+   * Nearest residue under the pointer, or −1. A linear scan over the pick
+   * spheres: at ~12k residues that is ~12k ray-sphere tests, which costs less
+   * than the raycast of a single instanced sphere used to.
+   */
   private pickAt(ndc: THREE.Vector2): number {
-    if (!this.pickMesh || !this.camera) return -1;
+    const n = this.pickRadius.length;
+    if (!n || !this.camera) return -1;
     this.raycaster.setFromCamera(ndc, this.camera);
-    const hits = this.raycaster.intersectObject(this.pickMesh, false);
-    return hits.length ? hits[0].instanceId ?? -1 : -1;
+    const { origin, direction } = this.raycaster.ray;
+    const ox = origin.x, oy = origin.y, oz = origin.z;
+    const dx = direction.x, dy = direction.y, dz = direction.z;
+
+    let best = -1;
+    let bestT = Infinity;
+    for (let i = 0; i < n; i++) {
+      const radius = this.pickRadius[i];
+      const lx = this.pickCenter[i * 3] - ox;
+      const ly = this.pickCenter[i * 3 + 1] - oy;
+      const lz = this.pickCenter[i * 3 + 2] - oz;
+      // Projection of the centre onto the ray, then the perpendicular miss
+      // distance. Both are compared squared; only a real hit takes a sqrt.
+      const tca = lx * dx + ly * dy + lz * dz;
+      const d2 = lx * lx + ly * ly + lz * lz - tca * tca;
+      const r2 = radius * radius;
+      if (d2 > r2) continue;
+      const thc = Math.sqrt(r2 - d2);
+      // Front face, unless the camera is inside the sphere, where the far
+      // intersection is the one in front of it.
+      const t = tca - thc >= 0 ? tca - thc : tca + thc;
+      if (t < 0 || t >= bestT) continue;
+      bestT = t;
+      best = i;
+    }
+    return best;
   }
 
   private onPointerMove = (e: PointerEvent): void => {
@@ -1347,7 +1419,7 @@ export class ProteinViewer {
   }
 
   private updateHoverLabel(): void {
-    if (!this.labelEl || !this.pickMesh) return;
+    if (!this.labelEl || !this.pickRadius.length) return;
     const res = this.hoverRes;
     if (!res) {
       this.labelEl.style.opacity = '0';
@@ -1554,11 +1626,15 @@ export class ProteinViewer {
   /* ------------------------------------------------------------ helpers */
 
   private disposeGroup(root: THREE.Object3D): void {
+    const geometries = new Set<THREE.BufferGeometry>();
+    const materials = new Set<THREE.Material>();
     root.traverse((o) => {
       const mesh = o as THREE.Mesh;
-      if (mesh.geometry) mesh.geometry.dispose();
+      if (mesh.geometry) geometries.add(mesh.geometry);
       const m = mesh.material as THREE.Material | THREE.Material[] | undefined;
-      if (m) (Array.isArray(m) ? m : [m]).forEach((mm) => mm.dispose());
+      if (m) (Array.isArray(m) ? m : [m]).forEach((material) => materials.add(material));
     });
+    for (const geometry of geometries) geometry.dispose();
+    for (const material of materials) material.dispose();
   }
 }

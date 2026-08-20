@@ -36,14 +36,14 @@ npm run preview
 
 ## Fixture corpus
 
-Ten structures the viewer is checked against, defined once in
+Eleven structures the viewer is checked against, defined once in
 [`src/lib/corpus.ts`](src/lib/corpus.ts) and used twice: they populate the
 dropdown in the sidebar, and they are what the regression harness measures.
 
 They are not a greatest-hits list. Each one breaks something different — an NMR
 ensemble with 38 models, an antibody numbered by a convention that trips up most
 software, an entry too recent to exist in the old file format, two nucleic acids
-the viewer *cannot draw yet*, and a 58,000-atom chaperonin that is the current
+the mixed protein–DNA path, and a 58,000-atom chaperonin that is the current
 default precisely so its cost is felt rather than filed.
 
 ```bash
@@ -59,8 +59,27 @@ measures what ships rather than a reimplementation. It is committed, so a change
 to any of those numbers shows up as a diff in review instead of being noticed
 months later. See [`fixtures/SNAPSHOT.md`](fixtures/SNAPSHOT.md).
 
-It is a baseline, not a correctness claim: nothing in it has been checked against
-another program yet.
+It is a baseline, not a correctness claim — with one exception, below.
+
+### Is the secondary structure right?
+
+```bash
+npm run ss-reference        # cache an independent per-residue reference (once; committed)
+npm run ss-agreement        # compare, write fixtures/SS-AGREEMENT.md
+npm run ss-agreement:check  # fail if the numbers moved (for CI)
+```
+
+Helix/strand/coil is compared per residue against a reference assignment for
+every protein in the corpus. What users see agrees **92%** of the time; the
+geometric fallback used for files with no HELIX/SHEET records agrees **61.3%**,
+and emits coil almost never. See
+[`fixtures/SS-AGREEMENT.md`](fixtures/SS-AGREEMENT.md) for the per-structure
+numbers and the confusion matrices.
+
+This check paid for itself immediately: it found that the legacy PDB parser was
+reading `SHEET` records with the wrong column offsets, so β-strands were being
+dropped or assigned to the wrong chain. Ubiquitin had been rendering with no
+sheet at all.
 
 ## Smoke test
 
